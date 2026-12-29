@@ -1,0 +1,13 @@
+# Compiled binary
+/wc3
+
+# Go test and coverage output
+*.test
+*.out
+
+# macOS & editor
+.DS_Store
+.vscode/
+
+# Warcraft III replays (ignore personal replays by default)
+*.w3g
