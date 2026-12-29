@@ -17,8 +17,10 @@
 - [ ] **Chat log extraction (`--chat`)**: decode `0x20` chat blocks (all chat / allied chat) for match context
 - [ ] **Idle worker / production gap metrics**: automatically flag early town-hall idle gaps and Barracks downtime in `--json` milestones
 
-## v0.3 — Multi-Replay Trends (Concurrency Practice)
-- [ ] **`wc3 stats --dir <path>`**: scan a folder of archived `.w3g` replays in parallel using Go goroutines + worker pools
+## v0.3 — Multi-Replay Trends & Match History (Concurrency Practice)
+- [ ] **Autosaved replay discovery (`--recursive`)**: scan `Autosaved/Multiplayer/` subfolders (read-only) so permanently saved WC3 replays are indexed alongside `LastReplay.w3g`
+- [ ] **`wc3 stats --dir <path>`**: parse archived `.w3g` replays in parallel using Go goroutines + worker pools
+- [ ] **Local match history (`~/.local/share/wc3/`)**: keep WC3's `Replays` folder strictly read-only; start with a stdlib-only append-only `history.jsonl` log (e.g. written by `wc3 watch`), and graduate to a local SQLite database (`matches.db` via `database/sql`) only if ad-hoc SQL queries across hundreds of matches are needed
 - [ ] Aggregate average Hero 1 / Tier 2 / Tier 3 timings, most-played maps, and win/loss trends by hero opening and race
 - [ ] Optional CSV / Markdown summary export for tracking progress over time
 
