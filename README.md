@@ -82,9 +82,11 @@ export WC3_PLAYER="YourName"
 # Override auto-detected replay folder (or pass --dir)
 export WC3_REPLAY_DIR="$HOME/Library/Application Support/Warcraft III/BattleNet/<id>/Replays"
 
-# Override local history directory (default: ~/.local/share/wc3)
+# Override local history directory (default: ~/.local/share/wc3 on macOS/Linux, %LOCALAPPDATA%\wc3 on Windows)
 export WC3_DATA_DIR="$HOME/.local/share/wc3"
 ```
+
+**Local storage:** `wc3` never modifies Warcraft III's `Replays/` folder, and inspection commands (`latest`, `build`, `compare`, `benchmark`, `stats`) write nothing to disk unless you pass `--out`. Only `wc3 history sync`, `wc3 history record`, and `wc3 watch` (unless `--no-history` is passed) create or append to `history.jsonl` under `~/.local/share/wc3/` (macOS/Linux, or `$XDG_DATA_HOME/wc3/`) or `%LOCALAPPDATA%\wc3\` (Windows).
 
 ## Usage
 
