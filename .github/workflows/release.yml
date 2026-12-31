@@ -1,0 +1,67 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Verify tests before release
+        run: |
+          go vet ./...
+          go test -race ./...
+
+      - name: Build cross-platform release archives
+        env:
+          TAG: ${{ github.ref_name }}
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p dist
+          for target in "darwin arm64" "darwin amd64" "linux amd64" "linux arm64" "windows amd64"; do
+            set -- $target
+            GOOS="$1"
+            GOARCH="$2"
+            BIN="wc3"
+            if [ "$GOOS" = "windows" ]; then
+              BIN="wc3.exe"
+            fi
+            STAGE="dist/wc3_${TAG}_${GOOS}_${GOARCH}"
+            mkdir -p "$STAGE"
+            GOOS="$GOOS" GOARCH="$GOARCH" go build \
+              -trimpath \
+              -ldflags "-s -w -X main.version=${TAG}" \
+              -o "${STAGE}/${BIN}" .
+            cp README.md LICENSE "$STAGE/"
+            if [ "$GOOS" = "windows" ]; then
+              (cd dist && zip -r "wc3_${TAG}_${GOOS}_${GOARCH}.zip" "wc3_${TAG}_${GOOS}_${GOARCH}")
+            else
+              tar -C dist -czf "dist/wc3_${TAG}_${GOOS}_${GOARCH}.tar.gz" "wc3_${TAG}_${GOOS}_${GOARCH}"
+            fi
+            rm -rf "$STAGE"
+          done
+          (cd dist && sha256sum *.tar.gz *.zip > checksums.txt)
+          ls -lh dist/
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/*.tar.gz dist/*.zip dist/checksums.txt \
+            --title "wc3 $TAG" \
+            --generate-notes

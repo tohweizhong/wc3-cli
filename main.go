@@ -16,6 +16,9 @@ import (
 	"time"
 )
 
+// version is overridden at build time via -ldflags "-X main.version=v0.1.0".
+var version = "dev"
+
 type latestOutput struct {
 	Name              string   `json:"name"`
 	Path              string   `json:"path"`
@@ -85,6 +88,10 @@ func runWithContext(ctx context.Context, args []string, stdout, stderr io.Writer
 		printRootUsage(stderr)
 		return nil
 	}
+	if args[0] == "version" || args[0] == "--version" || args[0] == "-v" {
+		fmt.Fprintf(stdout, "wc3 %s\n", version)
+		return nil
+	}
 
 	switch args[0] {
 	case "latest":
@@ -125,6 +132,7 @@ Commands:
   stats      Aggregate winrates, APM, and average timings by hero, race, and map
   watch      Poll a replay folder, inspect finished games, and append to history.jsonl
   history    Manage local append-only match history (list, record, sync, path)
+  version    Print the wc3 CLI version
 
 Environment:
   WC3_REPLAY_DIR   Override auto-detected replay folder when --dir is not specified

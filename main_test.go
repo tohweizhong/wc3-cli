@@ -120,6 +120,8 @@ func TestRunHelpAndErrors(t *testing.T) {
 
 	for _, args := range [][]string{
 		{"--help"},
+		{"--version"},
+		{"version"},
 		{"latest", "--help"},
 		{"build", "--help"},
 		{"watch", "--help"},

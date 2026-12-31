@@ -1,5 +1,7 @@
 # wc3
 
+[![CI](https://github.com/tohweizhong/wc3-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/tohweizhong/wc3-cli/actions/workflows/ci.yml)
+
 Read-only Warcraft III (`.w3g`) replay CLI written in 100% Go standard library (zero external dependencies). Works across all formats (1v1, 2v2, 3v3, 4v4, FFA) and races (Human, Orc, Undead, Night Elf), supporting Reforged 2.0 (`v10200` / 12-byte block headers / `0x7A` command prefixes) and classic pre-1.32 `.w3g` replays.
 
 ## Key Use Cases
@@ -11,6 +13,8 @@ Read-only Warcraft III (`.w3g`) replay CLI written in 100% Go standard library (
 5. **AI Replay Coaching & Scripting (`--json` + Agent Skill)** — Every command supports structured `--json` output, paired with a bundled agent skill ([skills/wc3/SKILL.md](skills/wc3/SKILL.md)) for automated match reviews and custom tooling.
 
 ## Build & Install
+
+Download a prebuilt binary for **macOS**, **Windows**, or **Linux** from [GitHub Releases](https://github.com/tohweizhong/wc3-cli/releases), or install with Go:
 
 ```sh
 # Install directly with Go 1.22+
