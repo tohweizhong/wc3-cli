@@ -40,7 +40,7 @@ jobs:
       - name: Build & Smoke Test on Example Replays (Unix)
         if: runner.os != 'Windows'
         run: |
-          go build -o ./wc3 .
+          go build -o ./wc3 ./cmd/wc3
           ./wc3 --version
           ./wc3 latest --dir benchmarks/replays/1v1
           ./wc3 stats --dir benchmarks/replays/1v1
@@ -50,7 +50,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          go build -o .\wc3.exe .
+          go build -o .\wc3.exe .\cmd\wc3
           .\wc3.exe --version
           .\wc3.exe latest --dir benchmarks\replays\1v1
           .\wc3.exe stats --dir benchmarks\replays\1v1

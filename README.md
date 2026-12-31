@@ -17,14 +17,14 @@ Read-only Warcraft III (`.w3g`) replay CLI written in 100% Go standard library (
 Download a prebuilt binary for **macOS**, **Windows**, or **Linux** from [GitHub Releases](https://github.com/tohweizhong/wc3-cli/releases), or install with Go:
 
 ```sh
-# Install directly with Go 1.22+
-go install github.com/tohweizhong/wc3-cli@latest
+# Install directly with Go 1.22+ (installs the `wc3` binary)
+go install github.com/tohweizhong/wc3-cli/cmd/wc3@latest
 
 # Or build from source
 go test -race ./...
 go vet ./...
 mkdir -p ~/.local/bin
-go build -o ~/.local/bin/wc3 .
+go build -o ~/.local/bin/wc3 ./cmd/wc3
 ```
 
 Make sure `$(go env GOPATH)/bin` (or `~/.local/bin`) is on your `PATH`.

@@ -27,4 +27,4 @@
 ## v0.4 — Cross-Platform & Packaging
 - [x] GitHub Actions CI across Linux, macOS, and Windows (`.github/workflows/ci.yml`) + tag-triggered cross-platform release workflow (`.github/workflows/release.yml`)
 - [ ] Verify end-to-end on Ubuntu 26.04 LTS with Warcraft III under Proton / Lutris
-- [ ] Tag release versions (`v0.1.0`, etc.) so `go install github.com/tohweizhong/wc3-cli@latest` and prebuilt GitHub Releases binaries install cleanly on any machine
+- [ ] Tag release versions (`v0.1.0`, etc.) so `go install github.com/tohweizhong/wc3-cli/cmd/wc3@latest` and prebuilt GitHub Releases binaries install cleanly on any machine

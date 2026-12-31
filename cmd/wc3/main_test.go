@@ -230,9 +230,9 @@ func TestRunAutoDetectWithoutEnvOrFlag(t *testing.T) {
 	var replayDir string
 	switch runtime.GOOS {
 	case "darwin":
-		replayDir = filepath.Join(home, "Library", "Application Support", "Warcraft III", "BattleNet", "306369692", "Replays")
+		replayDir = filepath.Join(home, "Library", "Application Support", "Warcraft III", "BattleNet", "123456789", "Replays")
 	default:
-		replayDir = filepath.Join(home, "Documents", "Warcraft III", "BattleNet", "306369692", "Replays")
+		replayDir = filepath.Join(home, "Documents", "Warcraft III", "BattleNet", "123456789", "Replays")
 	}
 	if err := os.MkdirAll(replayDir, 0o755); err != nil {
 		t.Fatal(err)

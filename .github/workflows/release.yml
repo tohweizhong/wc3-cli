@@ -45,7 +45,7 @@ jobs:
             GOOS="$GOOS" GOARCH="$GOARCH" go build \
               -trimpath \
               -ldflags "-s -w -X main.version=${TAG}" \
-              -o "${STAGE}/${BIN}" .
+              -o "${STAGE}/${BIN}" ./cmd/wc3
             cp README.md LICENSE "$STAGE/"
             if [ "$GOOS" = "windows" ]; then
               (cd dist && zip -r "wc3_${TAG}_${GOOS}_${GOARCH}.zip" "wc3_${TAG}_${GOOS}_${GOARCH}")
