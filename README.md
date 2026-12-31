@@ -14,6 +14,8 @@ Read-only Warcraft III (`.w3g`) replay CLI written in 100% Go standard library (
 
 ### Sample Output
 
+**Side-by-side match comparison (`wc3 compare`)** — compares two players' opening timings, early worker/army counts, upgrades, and APM on an included 2228 MMR 1v1 replay (`Orc vs. Undead`). Negative timing deltas (`-6s`, `-14s`) mean Player A reached that milestone earlier; positive count deltas (`+3`, `+5`) mean Player A had more.
+
 ```text
 $ wc3 compare benchmarks/replays/1v1/w3c_1v1_2228_OrcvUD_6b36508529a47ff1bf58962f.w3g --a Andyyc --b AngryAcolyte
 Compare: Andyyc#3211 (Orc, w3c_1v1_2228_OrcvUD_6b36508529a47ff1bf58962f.w3g) vs. AngryAcolyte#1835 (Undead, w3c_1v1_2228_OrcvUD_6b36508529a47ff1bf58962f.w3g)
@@ -31,6 +33,8 @@ Upgrades              7                         2                     +5
 APM                   231                       275                   -44
 APM (0-5m)            257                       253                   +4
 ```
+
+**Multi-replay performance dashboard (`wc3 stats`)** — parses the 4 included high-MMR 1v1 replays in parallel (or reads your local `history.jsonl`) and summarizes record, confirmed vs. inferred outcomes, average APM, timings, and breakdowns by first hero, race, and map.
 
 ```text
 $ wc3 stats --dir benchmarks/replays/1v1
