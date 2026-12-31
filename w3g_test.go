@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/zlib"
 	"encoding/binary"
+	"sort"
 	"testing"
 	"time"
 )
@@ -128,7 +129,32 @@ func buildSyntheticW3G(t *testing.T, reforged bool, mapPath string, players []sy
 		}
 	}
 
+	var leaves []synthPlayer
+	for _, p := range players {
+		if p.leftAtMS > 0 {
+			leaves = append(leaves, p)
+		}
+	}
+	sort.SliceStable(leaves, func(i, j int) bool {
+		return leaves[i].leftAtMS < leaves[j].leftAtMS
+	})
+	emitLeave := func(p synthPlayer) {
+		if p.leftAtMS > curMS {
+			advanceTime(p.leftAtMS)
+		}
+		payload.WriteByte(0x17)
+		_ = binary.Write(&payload, binary.LittleEndian, p.leaveReason)
+		payload.WriteByte(p.id)
+		_ = binary.Write(&payload, binary.LittleEndian, p.leaveResult)
+		_ = binary.Write(&payload, binary.LittleEndian, uint32(4))
+	}
+	leaveIdx := 0
+
 	for _, act := range actions {
+		for leaveIdx < len(leaves) && leaves[leaveIdx].leftAtMS <= act.timeMS {
+			emitLeave(leaves[leaveIdx])
+			leaveIdx++
+		}
 		var inc uint16
 		if act.timeMS > curMS {
 			if act.timeMS-curMS > 50000 {
@@ -172,19 +198,10 @@ func buildSyntheticW3G(t *testing.T, reforged bool, mapPath string, players []sy
 		payload.Write(slotBuf.Bytes())
 	}
 
-	// Emit LeaveGame blocks (0x17)
-	for _, p := range players {
-		if p.leftAtMS == 0 {
-			continue
-		}
-		if p.leftAtMS > curMS {
-			advanceTime(p.leftAtMS)
-		}
-		payload.WriteByte(0x17)
-		_ = binary.Write(&payload, binary.LittleEndian, p.leaveReason)
-		payload.WriteByte(p.id)
-		_ = binary.Write(&payload, binary.LittleEndian, p.leaveResult)
-		_ = binary.Write(&payload, binary.LittleEndian, uint32(4))
+	// Emit remaining LeaveGame blocks (0x17)
+	for leaveIdx < len(leaves) {
+		emitLeave(leaves[leaveIdx])
+		leaveIdx++
 	}
 
 	// Compress payload into one zlib block.
@@ -334,5 +351,99 @@ func TestParseW3GInvalidMagic(t *testing.T) {
 	copy(bad, "Not a Warcraft replay")
 	if _, err := parseW3GHeader(bytes.NewReader(bad)); err == nil {
 		t.Fatal("expected error for invalid magic header, got nil")
+	}
+}
+
+func TestParseActionBlockAPM(t *testing.T) {
+	// Build a command block with:
+	// 1. 0x7A Reforged prefix (0 APM) + 0x10 train Peon (+1 APM)
+	// 2. 0x16 deselect (mode=2, 1 unit) + 0x16 select (mode=1, 1 unit) -> paired, counts as +1 APM
+	// 3. 0x1A pre-subselection (0 APM) + 0x19 auto subgroup (0 APM because right after 0x16/0x1A)
+	// 4. 0x19 manual Tab subgroup switch (+1 APM)
+	// 5. 0x18 select hotkey (+1 APM) + 0x19 auto subgroup (0 APM)
+	// 6. 0x16 standalone deselect (mode=2, 1 unit) at end of block (+1 APM)
+	// Total expected: 5 APM actions.
+	var ab []byte
+	ab = append(ab, 0x7A)
+	ab = append(ab, make([]byte, 16)...)
+	ab = append(ab, 0x10, 0, 0, 'o', 'e', 'p', 'o')
+	ab = append(ab, make([]byte, 8)...)
+
+	// 0x16 deselect (1 unit = 8 bytes)
+	ab = append(ab, 0x16, 0x02, 1, 0)
+	ab = append(ab, make([]byte, 8)...)
+	// 0x16 select (1 unit = 8 bytes)
+	ab = append(ab, 0x16, 0x01, 1, 0)
+	ab = append(ab, make([]byte, 8)...)
+
+	// 0x1A + auto 0x19
+	ab = append(ab, 0x1A)
+	ab = append(ab, 0x19)
+	ab = append(ab, make([]byte, 12)...)
+
+	// manual 0x19
+	ab = append(ab, 0x19)
+	ab = append(ab, make([]byte, 12)...)
+
+	// 0x18 select hotkey + auto 0x19
+	ab = append(ab, 0x18, 0x01, 0x00)
+	ab = append(ab, 0x19)
+	ab = append(ab, make([]byte, 12)...)
+
+	// standalone 0x16 deselect at end
+	ab = append(ab, 0x16, 0x02, 1, 0)
+	ab = append(ab, make([]byte, 8)...)
+
+	actions, apm := parseActionBlock(ab, 1, 10000, nil)
+	if len(actions) != 1 || actions[0].Code != "opeo" {
+		t.Errorf("unexpected decoded build actions: %+v", actions)
+	}
+	if apm != 5 {
+		t.Errorf("apm count = %d, want 5", apm)
+	}
+}
+
+func TestPlayerAPMCalculation(t *testing.T) {
+	// 10-minute replay:
+	// Player 1 stays full 10m: 10 actions in first 5m (2 APM in 0-5m) + 20 actions in 5-10m = 30 total -> 3 APM overall.
+	// Player 2 leaves at 5m: 15 actions in first 5m -> 3 APM overall (using 5m active time, not 10m!).
+	players := []synthPlayer{
+		{id: 1, name: "FullGame#1111", team: 0, color: 1, race: 0x02, leftAtMS: 600000},
+		{id: 2, name: "EarlyLeaver#2222", team: 1, color: 2, race: 0x01, leftAtMS: 300000, leaveReason: 0x01, leaveResult: 0x0d},
+	}
+	var actions []synthAction
+	for i := 0; i < 10; i++ {
+		actions = append(actions, synthAction{timeMS: uint32((i + 1) * 20000), pid: 1, kind: 0x10, code: "opeo", with7A: true})
+	}
+	for i := 0; i < 15; i++ {
+		actions = append(actions, synthAction{timeMS: uint32((i + 1) * 15000), pid: 2, kind: 0x10, code: "hpea", with7A: true})
+	}
+	for i := 0; i < 20; i++ {
+		actions = append(actions, synthAction{timeMS: uint32(310000 + i*10000), pid: 1, kind: 0x10, code: "ohun", with7A: true})
+	}
+	sort.SliceStable(actions, func(i, j int) bool {
+		return actions[i].timeMS < actions[j].timeMS
+	})
+
+	raw := buildSyntheticW3G(t, true, "Maps/(2)EchoIsles.w3x", players, actions, 600000)
+	rep, err := parseReplayFromReader(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatalf("parseReplayFromReader: %v", err)
+	}
+
+	p1, err := findPlayer(rep.Players, "fullgame")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p1.APM != 3 || p1.APM5m != 2 {
+		t.Errorf("p1 APM=(%d, 5m:%d), want (3, 2)", p1.APM, p1.APM5m)
+	}
+
+	p2, err := findPlayer(rep.Players, "earlyleaver")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p2.APM != 3 || p2.APM5m != 3 {
+		t.Errorf("p2 APM=(%d, 5m:%d), want (3, 3) using active play time", p2.APM, p2.APM5m)
 	}
 }

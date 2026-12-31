@@ -14,7 +14,7 @@
 ## v0.2 — Deeper Match Analysis
 - [x] **`wc3 compare`**: side-by-side build-order comparison between two players in the same replay, across two replays, or against a saved JSON benchmark baseline using `text/tabwriter`
 - [x] **`wc3 benchmark`**: parallel `.w3g` worker-pool parser (`goroutines` + `sync.WaitGroup`) to build shareable P25 / median / P75 timing baselines from reference replay folders or `history.jsonl`
-- [ ] **APM calculation**: per-player overall and early-game (0–5m) actions per minute from parsed `0x1E`/`0x1F` command blocks
+- [x] **APM calculation**: per-player overall and early-game (0–5m) actions per minute from parsed `0x1E`/`0x1F` command blocks
 - [ ] **Chat log extraction (`--chat`)**: decode `0x20` chat blocks (all chat / allied chat) for match context
 - [ ] **Idle worker / production gap metrics**: automatically flag early town-hall idle gaps and Barracks downtime in `--json` milestones
 

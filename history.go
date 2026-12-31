@@ -42,6 +42,8 @@ type HistoryPlayer struct {
 	Computer         bool               `json:"computer,omitempty"`
 	LeftAtMS         uint32             `json:"left_at_ms,omitempty"`
 	Outcome          string             `json:"outcome"`
+	APM              int                `json:"apm,omitempty"`
+	APM5m            int                `json:"apm_5m,omitempty"`
 	AltarMS          uint32             `json:"altar_ms,omitempty"`
 	FirstProdMS      uint32             `json:"first_prod_ms,omitempty"`
 	Tier2MS          uint32             `json:"tier2_ms,omitempty"`
@@ -222,6 +224,8 @@ func summarizeHistoryPlayer(rep *Replay, p Player, actions []BuildAction) Histor
 		Computer:       p.Computer,
 		LeftAtMS:       p.LeftAtMS,
 		Outcome:        inferPlayerOutcome(rep, p),
+		APM:            p.APM,
+		APM5m:          p.APM5m,
 		BuildingCounts: map[string]int{},
 		UnitCounts:     map[string]int{},
 	}
@@ -751,8 +755,8 @@ func runHistoryList(args []string, stdout, stderr io.Writer) error {
 			if p.Tier3MS > 0 {
 				t3 = formatGameTime(p.Tier3MS)
 			}
-			fmt.Fprintf(stdout, "%s  %-4s  %5s  %-11s  %-10s  H1:%-22s  T2:%-5s  T3:%-5s  W5m:%-2d  U5m:%-2d  %s\n",
-				played, m.Format, formatGameTime(m.DurationMS), p.Outcome, race, heroStr, t2, t3, p.Workers5m, p.CombatUnits5m, m.Map)
+			fmt.Fprintf(stdout, "%s  %-4s  %5s  %-11s  %-10s  APM:%-3d  H1:%-22s  T2:%-5s  T3:%-5s  W5m:%-2d  U5m:%-2d  %s\n",
+				played, m.Format, formatGameTime(m.DurationMS), p.Outcome, race, p.APM, heroStr, t2, t3, p.Workers5m, p.CombatUnits5m, m.Map)
 		} else {
 			fmt.Fprintf(stdout, "%s  %-4s  %5s  %-30s  (%d players)  [%s]\n",
 				played, m.Format, formatGameTime(m.DurationMS), m.Map, len(m.Players), shortHash(m.ID))

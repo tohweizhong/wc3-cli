@@ -38,6 +38,8 @@ type buildPlayerInfo struct {
 	Race    string `json:"race"`
 	Team    int    `json:"team"`
 	Outcome string `json:"outcome"`
+	APM     int    `json:"apm,omitempty"`
+	APM5m   int    `json:"apm_5m,omitempty"`
 }
 
 type buildMilestones struct {
@@ -197,7 +199,11 @@ func emitLatest(replayPath string, info os.FileInfo, jsonOut bool, stdout io.Wri
 		if p.LeftAt != "" {
 			left = fmt.Sprintf(" (left %s)", p.LeftAt)
 		}
-		fmt.Fprintf(stdout, "  Team %d | %-22s | %-9s%s\n", p.Team+1, p.Name, p.Race, left)
+		apm := ""
+		if p.APM > 0 {
+			apm = fmt.Sprintf(" | %3d APM", p.APM)
+		}
+		fmt.Fprintf(stdout, "  Team %d | %-22s | %-9s%s%s\n", p.Team+1, p.Name, p.Race, apm, left)
 	}
 	return nil
 }
@@ -271,6 +277,8 @@ func emitBuild(replayPath, playerQuery string, until time.Duration, raw, jsonOut
 			Race:    player.Race,
 			Team:    player.Team,
 			Outcome: inferPlayerOutcome(rep, player),
+			APM:     player.APM,
+			APM5m:   player.APM5m,
 		},
 		Milestones: milestones,
 		Actions:    actions,
@@ -282,8 +290,13 @@ func emitBuild(replayPath, playerQuery string, until time.Duration, raw, jsonOut
 
 	fmt.Fprintf(stdout, "%s | %s (%s) | %s | Team %d | outcome: %s\n",
 		out.Name, out.Player.Name, out.Player.Race, out.Map, out.Player.Team+1, out.Player.Outcome)
-	fmt.Fprintf(stdout, "Duration: %s | Showing build up to %s (%d actions)\n",
-		out.Duration, out.Until, len(out.Actions))
+	if out.Player.APM > 0 {
+		fmt.Fprintf(stdout, "Duration: %s | APM: %d (0-5m: %d) | Showing build up to %s (%d actions)\n",
+			out.Duration, out.Player.APM, out.Player.APM5m, out.Until, len(out.Actions))
+	} else {
+		fmt.Fprintf(stdout, "Duration: %s | Showing build up to %s (%d actions)\n",
+			out.Duration, out.Until, len(out.Actions))
+	}
 	if milestones.FirstHero != "" || milestones.Tier2At != "" || milestones.Tier3At != "" {
 		var parts []string
 		if milestones.FirstHero != "" {

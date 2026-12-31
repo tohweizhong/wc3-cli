@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "label": "W3C High-MMR 4v4 Orc (Headhunter/Berserker)",
-  "created_at": "2026-12-31T03:02:27Z",
+  "created_at": "2026-12-31T13:25:53Z",
   "replays": 6,
   "samples": 10,
   "filters": {
@@ -112,7 +112,7 @@
     "combat_units_total": {
       "count": 10,
       "p25": 14,
-      "p50": 29,
+      "p50": 30,
       "p75": 34,
       "mean": 26
     },
@@ -129,6 +129,20 @@
       "p50": 7,
       "p75": 9,
       "mean": 7
+    },
+    "apm": {
+      "count": 10,
+      "p25": 167,
+      "p50": 204,
+      "p75": 230,
+      "mean": 200
+    },
+    "apm_5m": {
+      "count": 10,
+      "p25": 170,
+      "p50": 191,
+      "p75": 247,
+      "mean": 201
     }
   }
 }

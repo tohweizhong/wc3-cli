@@ -185,6 +185,8 @@ func compareTwoPlayers(mode, pathA string, repA *Replay, a HistoryPlayer, pathB 
 		countCompareRow("Combat Units (total)", a.CombatUnitsTotal, b.CombatUnitsTotal),
 		countCompareRow("Cancels", a.Cancels, b.Cancels),
 		countCompareRow("Upgrades", len(a.Upgrades), len(b.Upgrades)),
+		countCompareRow("APM", a.APM, b.APM),
+		countCompareRow("APM (0-5m)", a.APM5m, b.APM5m),
 	)
 
 	return compareOutput{
@@ -255,6 +257,8 @@ func comparePlayerToBenchmark(pathA string, repA *Replay, a HistoryPlayer, bench
 	addCount("Combat Units (total)", a.CombatUnitsTotal, bench.Metrics.CombatUnitsTotal)
 	addCount("Cancels", a.Cancels, bench.Metrics.Cancels)
 	addCount("Upgrades", len(a.Upgrades), bench.Metrics.UpgradesTotal)
+	addCount("APM", a.APM, bench.Metrics.APM)
+	addCount("APM (0-5m)", a.APM5m, bench.Metrics.APM5m)
 
 	return compareOutput{
 		Mode: "baseline",

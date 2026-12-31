@@ -56,6 +56,8 @@ type BenchmarkMetrics struct {
 	CombatUnitsTotal *StatSummary `json:"combat_units_total,omitempty"`
 	Cancels          *StatSummary `json:"cancels,omitempty"`
 	UpgradesTotal    *StatSummary `json:"upgrades_total,omitempty"`
+	APM              *StatSummary `json:"apm,omitempty"`
+	APM5m            *StatSummary `json:"apm_5m,omitempty"`
 }
 
 // Benchmark is a shareable JSON timing baseline computed from one or more replays.
@@ -394,6 +396,8 @@ func computeBenchmark(matches []HistoryMatch, filters BenchmarkFilters, minDurat
 		combatUnitsTotal []float64
 		cancels          []float64
 		upgradesTotal    []float64
+		apms             []float64
+		apm5ms           []float64
 	)
 
 	heroCounts := map[string]int{}
@@ -458,6 +462,12 @@ func computeBenchmark(matches []HistoryMatch, filters BenchmarkFilters, minDurat
 			combatUnitsTotal = append(combatUnitsTotal, float64(p.CombatUnitsTotal))
 			cancels = append(cancels, float64(p.Cancels))
 			upgradesTotal = append(upgradesTotal, float64(len(p.Upgrades)))
+			if p.APM > 0 {
+				apms = append(apms, float64(p.APM))
+			}
+			if p.APM5m > 0 {
+				apm5ms = append(apm5ms, float64(p.APM5m))
+			}
 
 			seenUpgrade := map[string]bool{}
 			for _, u := range p.Upgrades {
@@ -503,6 +513,8 @@ func computeBenchmark(matches []HistoryMatch, filters BenchmarkFilters, minDurat
 			CombatUnitsTotal: summarizeFloatStats(combatUnitsTotal),
 			Cancels:          summarizeFloatStats(cancels),
 			UpgradesTotal:    summarizeFloatStats(upgradesTotal),
+			APM:              summarizeFloatStats(apms),
+			APM5m:            summarizeFloatStats(apm5ms),
 		},
 	}
 }
@@ -670,5 +682,7 @@ func formatBenchmarkTable(w io.Writer, b Benchmark) error {
 	writeCount("Combat Units (total)", b.Metrics.CombatUnitsTotal)
 	writeCount("Cancels", b.Metrics.Cancels)
 	writeCount("Upgrades", b.Metrics.UpgradesTotal)
+	writeCount("APM", b.Metrics.APM)
+	writeCount("APM (0-5m)", b.Metrics.APM5m)
 	return tw.Flush()
 }

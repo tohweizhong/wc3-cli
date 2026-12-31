@@ -97,4 +97,4 @@ The bundled skill lives in [skills/wc3/SKILL.md](skills/wc3/SKILL.md). Register 
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md) for planned features (APM, `--chat`, idle worker metrics, and multi-replay `stats`).
+See [ROADMAP.md](ROADMAP.md) for planned features (`--chat`, idle worker metrics, multi-replay `stats`, and release packaging).

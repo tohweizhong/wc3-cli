@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -53,6 +54,8 @@ type Player struct {
 	Observer    bool   `json:"observer,omitempty"`
 	LeftAtMS    uint32 `json:"left_at_ms,omitempty"`
 	LeftAt      string `json:"left_at,omitempty"`
+	APM         int    `json:"apm,omitempty"`
+	APM5m       int    `json:"apm_5m,omitempty"`
 	LeaveReason uint32 `json:"-"`
 	LeaveResult uint32 `json:"-"`
 }
@@ -336,6 +339,9 @@ func parseDecompressedReplay(hdr w3gHeader, data []byte) (*Replay, error) {
 	// Walk replay data blocks.
 	var elapsedMS uint32
 	var actions []BuildAction
+	apmTotal := make(map[uint8]int)
+	apmEarly := make(map[uint8]int)
+	const apmEarlyWindowMS = 5 * 60 * 1000
 
 	for pos < len(data) {
 		bid := data[pos]
@@ -385,7 +391,14 @@ func parseDecompressedReplay(hdr w3gHeader, data []byte) (*Replay, error) {
 				}
 				ab := data[pos : pos+alen]
 				pos += alen
-				actions = parseActionBlock(ab, pid, elapsedMS, actions)
+				var count int
+				actions, count = parseActionBlock(ab, pid, elapsedMS, actions)
+				if count > 0 {
+					apmTotal[pid] += count
+					if elapsedMS <= apmEarlyWindowMS {
+						apmEarly[pid] += count
+					}
+				}
 			}
 			pos = end
 		case 0x20: // Chat message
@@ -411,14 +424,29 @@ func parseDecompressedReplay(hdr w3gHeader, data []byte) (*Replay, error) {
 		}
 	}
 
-	players := make([]Player, 0, len(playerOrder))
-	for _, pid := range playerOrder {
-		players = append(players, *playersByID[pid])
-	}
-
 	durationMS := hdr.DurationMS
 	if durationMS == 0 {
 		durationMS = elapsedMS
+	}
+
+	players := make([]Player, 0, len(playerOrder))
+	for _, pid := range playerOrder {
+		p := *playersByID[pid]
+		if !p.Observer {
+			activeMS := durationMS
+			if p.LeftAtMS > 0 && p.LeftAtMS < activeMS {
+				activeMS = p.LeftAtMS
+			}
+			if activeMS > 0 {
+				p.APM = computeAPM(apmTotal[pid], activeMS)
+				earlyMS := activeMS
+				if earlyMS > apmEarlyWindowMS {
+					earlyMS = apmEarlyWindowMS
+				}
+				p.APM5m = computeAPM(apmEarly[pid], earlyMS)
+			}
+		}
+		players = append(players, p)
 	}
 
 	return &Replay{
@@ -434,14 +462,44 @@ func parseDecompressedReplay(hdr w3gHeader, data []byte) (*Replay, error) {
 	}, nil
 }
 
-func parseActionBlock(ab []byte, pid uint8, timeMS uint32, out []BuildAction) []BuildAction {
+func computeAPM(actionCount int, durationMS uint32) int {
+	if actionCount <= 0 || durationMS == 0 {
+		return 0
+	}
+	return int(math.Round(float64(actionCount) * 60000.0 / float64(durationMS)))
+}
+
+func parseActionBlock(ab []byte, pid uint8, timeMS uint32, out []BuildAction) ([]BuildAction, int) {
 	ap := 0
+	apmCount := 0
+	pendingDeselect := false
+	suppressSubgroup := false
+
+	flushDeselect := func() {
+		if pendingDeselect {
+			apmCount++
+			pendingDeselect = false
+		}
+	}
+
 	for ap < len(ab) {
 		aid := ab[ap]
 		ap++
+
+		if aid != 0x16 && aid != 0x7A {
+			flushDeselect()
+		}
+
 		switch aid {
-		case 0x01, 0x02, 0x04, 0x05, 0x1A, 0x61, 0x66, 0x67:
-			// 0-byte payload actions
+		case 0x01, 0x02, 0x04, 0x05:
+			// 0-byte non-APM actions (pause, resume, speed)
+		case 0x1A:
+			// Pre-subselection (auto-emitted before 0x19)
+			suppressSubgroup = true
+		case 0x61, 0x66, 0x67:
+			// ESC / Choose Hero Skill / Choose Building submenu
+			apmCount++
+			suppressSubgroup = false
 		case 0x03, 0x75:
 			ap++
 		case 0x06: // Save game (null-terminated filename)
@@ -453,45 +511,127 @@ func parseActionBlock(ab []byte, pid uint8, timeMS uint32, out []BuildAction) []
 			ap += 4
 		case 0x10: // Unit/building ability without target (train, hero, upgrade, research, skill, item)
 			if ap+14 > len(ab) {
-				return out
+				flushDeselect()
+				return out, apmCount
 			}
 			out = appendObjectAction(out, ab[ap+2:ap+6], pid, timeMS, false)
+			apmCount++
+			suppressSubgroup = false
 			ap += 14
 		case 0x11: // Ability with target position (build structure, point-target ability)
 			if ap+22 > len(ab) {
-				return out
+				flushDeselect()
+				return out, apmCount
 			}
 			out = appendObjectAction(out, ab[ap+2:ap+6], pid, timeMS, false)
+			apmCount++
+			suppressSubgroup = false
 			ap += 22
 		case 0x12: // Ability with target position + object
 			if ap+30 > len(ab) {
-				return out
+				flushDeselect()
+				return out, apmCount
 			}
 			out = appendObjectAction(out, ab[ap+2:ap+6], pid, timeMS, false)
+			apmCount++
+			suppressSubgroup = false
 			ap += 30
 		case 0x13: // Give or drop item
+			if ap+38 > len(ab) {
+				flushDeselect()
+				return out, apmCount
+			}
+			apmCount++
+			suppressSubgroup = false
 			ap += 38
 		case 0x14: // Ability with two target positions
+			if ap+43 > len(ab) {
+				flushDeselect()
+				return out, apmCount
+			}
+			apmCount++
+			suppressSubgroup = false
 			ap += 43
-		case 0x16, 0x17: // Change selection / assign group hotkey
+		case 0x16: // Change selection (deduplicate deselect+select pairs in the same block)
 			if ap+3 > len(ab) {
-				return out
+				flushDeselect()
+				return out, apmCount
+			}
+			selectMode := ab[ap]
+			cnt := int(binary.LittleEndian.Uint16(ab[ap+1 : ap+3]))
+			if ap+3+cnt*8 > len(ab) {
+				flushDeselect()
+				return out, apmCount
+			}
+			if selectMode == 0x02 {
+				pendingDeselect = true
+			} else {
+				pendingDeselect = false
+				apmCount++
+			}
+			suppressSubgroup = true
+			ap += 3 + cnt*8
+		case 0x17: // Assign group hotkey
+			if ap+3 > len(ab) {
+				flushDeselect()
+				return out, apmCount
 			}
 			cnt := int(binary.LittleEndian.Uint16(ab[ap+1 : ap+3]))
+			if ap+3+cnt*8 > len(ab) {
+				flushDeselect()
+				return out, apmCount
+			}
+			apmCount++
+			suppressSubgroup = false
 			ap += 3 + cnt*8
 		case 0x18: // Select group hotkey
+			if ap+2 > len(ab) {
+				flushDeselect()
+				return out, apmCount
+			}
+			apmCount++
+			suppressSubgroup = true
 			ap += 2
-		case 0x19: // Select subgroup
+		case 0x19: // Select subgroup (skip auto-emitted subgroup sync right after selection/hotkey)
+			if ap+12 > len(ab) {
+				flushDeselect()
+				return out, apmCount
+			}
+			if !suppressSubgroup {
+				apmCount++
+			}
+			suppressSubgroup = false
 			ap += 12
-		case 0x1B, 0x1C: // Unknown / select ground item
+		case 0x1B: // Unknown / auto-emitted
+			if ap+9 > len(ab) {
+				flushDeselect()
+				return out, apmCount
+			}
+			ap += 9
+		case 0x1C: // Select ground item
+			if ap+9 > len(ab) {
+				flushDeselect()
+				return out, apmCount
+			}
+			apmCount++
+			suppressSubgroup = false
 			ap += 9
 		case 0x1D: // Cancel hero revival
+			if ap+8 > len(ab) {
+				flushDeselect()
+				return out, apmCount
+			}
+			apmCount++
+			suppressSubgroup = false
 			ap += 8
 		case 0x1E: // Remove unit/upgrade from building queue
 			if ap+5 > len(ab) {
-				return out
+				flushDeselect()
+				return out, apmCount
 			}
 			out = appendObjectAction(out, ab[ap+1:ap+5], pid, timeMS, true)
+			apmCount++
+			suppressSubgroup = false
 			ap += 5
 		case 0x50: // Change ally options
 			ap += 5
@@ -507,13 +647,15 @@ func parseActionBlock(ab []byte, pid uint8, timeMS uint32, out []BuildAction) []
 			ap += 12
 		case 0x69, 0x6A: // Continue game
 			ap += 16
-		case 0x7A: // Reforged 2.0 command prefix (16 payload bytes, 17 bytes total)
+		case 0x7A: // Reforged 2.0 command prefix (16 payload bytes, 17 bytes total; not an APM click)
 			ap += 16
 		default:
-			return out
+			flushDeselect()
+			return out, apmCount
 		}
 	}
-	return out
+	flushDeselect()
+	return out, apmCount
 }
 
 func appendObjectAction(out []BuildAction, raw4 []byte, pid uint8, timeMS uint32, isCancel bool) []BuildAction {

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "label": "W3C High-MMR 1v1 (All Races)",
-  "created_at": "2026-12-31T13:16:31Z",
+  "created_at": "2026-12-31T13:25:53Z",
   "replays": 4,
   "samples": 8,
   "filters": {
@@ -154,6 +154,20 @@
       "p50": 5,
       "p75": 8,
       "mean": 6
+    },
+    "apm": {
+      "count": 8,
+      "p25": 212,
+      "p50": 231,
+      "p75": 247,
+      "mean": 231
+    },
+    "apm_5m": {
+      "count": 8,
+      "p25": 180,
+      "p50": 206,
+      "p75": 254,
+      "mean": 226
     }
   }
 }
