@@ -123,6 +123,7 @@ Commands:
 
 Environment:
   WC3_REPLAY_DIR   Override auto-detected replay folder when --dir is not specified
+  WC3_PLAYER       Default player name / BattleTag prefix for build, compare, watch, and history
   WC3_DATA_DIR     Override local history directory (default: ~/.local/share/wc3)
 
 Run "wc3 <command> --help" for command flags.`)
@@ -206,7 +207,7 @@ func runBuild(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 
 	dir := fs.String("dir", os.Getenv("WC3_REPLAY_DIR"), "replay directory (default: WC3_REPLAY_DIR or auto-detected)")
-	playerQuery := fs.String("player", "", "player name or BattleTag prefix to filter by")
+	playerQuery := fs.String("player", os.Getenv("WC3_PLAYER"), "player name or BattleTag prefix (default: WC3_PLAYER)")
 	until := fs.Duration("until", 5*time.Minute, "time cutoff (e.g. 5m, 8m30s; 0 for full game)")
 	raw := fs.Bool("raw", false, "include raw un-deduplicated hero/upgrade clicks")
 	jsonOut := fs.Bool("json", false, "output as JSON")
@@ -311,7 +312,7 @@ func runWatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	dataDirFlag := fs.String("data-dir", "", "data directory for history.jsonl (default: WC3_DATA_DIR or ~/.local/share/wc3)")
 	noHistory := fs.Bool("no-history", false, "do not append finished games to history.jsonl")
 	archive := fs.Bool("archive", false, "copy each finished .w3g replay into <data-dir>/replays/")
-	playerQuery := fs.String("player", "", "if set, emit build order for this player; otherwise emit match summary")
+	playerQuery := fs.String("player", os.Getenv("WC3_PLAYER"), "if set (or WC3_PLAYER), emit build order for this player; otherwise emit match summary")
 	until := fs.Duration("until", 5*time.Minute, "time cutoff when --player is set (0 for full game)")
 	interval := fs.Duration("interval", 2*time.Second, "polling interval")
 	once := fs.Bool("once", false, "exit after processing the first new/updated replay")

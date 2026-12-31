@@ -1,36 +1,51 @@
 # wc3
 
-Read-only Warcraft III (`.w3g`) replay CLI written in 100% Go standard library (zero external dependencies). Supports Warcraft III: Reforged 2.0 (`v10200` / 12-byte block headers / `0x7A` command prefixes) and classic pre-1.32 `.w3g` replays.
+Read-only Warcraft III (`.w3g`) replay CLI written in 100% Go standard library (zero external dependencies). Works across all formats (1v1, 2v2, 3v3, 4v4, FFA) and races (Human, Orc, Undead, Night Elf), supporting Reforged 2.0 (`v10200` / 12-byte block headers / `0x7A` command prefixes) and classic pre-1.32 `.w3g` replays.
+
+## Key Use Cases
+
+1. **Instant Post-Game Build Review (`wc3 latest`, `wc3 build`)** — Inspect any player's opening, hero/tech timings, upgrades, and cancels in under a second without opening Warcraft III's replay viewer. Auto-detects replay folders on macOS, Windows, and Linux.
+2. **Side-by-Side Comparison (`wc3 compare`)** — Compare your match against another player in the same lobby, against a downloaded pro/W3Champions replay, or against a saved benchmark JSON (`--baseline`) with exact timing and unit-count deltas.
+3. **Timing Baselines from Any Replay Set (`wc3 benchmark`)** — Parse a folder of reference `.w3g` replays in parallel (filtered by format, race, hero, or unit archetype) into a shareable P25 / median / P75 baseline JSON, or build a personal baseline from your own match history (`--from-history`).
+4. **Automatic Read-Only Match History (`wc3 watch`, `wc3 history`)** — Keep a permanent, SHA-256-deduplicated local log (`~/.local/share/wc3/history.jsonl`) of finished matches as you play (`wc3 watch`) or recursively synced from `Replays/Autosaved/` (`wc3 history sync`), without ever modifying Warcraft III's `Replays` folder.
+5. **AI Replay Coaching & Scripting (`--json` + Agent Skill)** — Every command supports structured `--json` output, paired with a bundled agent skill ([skills/wc3/SKILL.md](skills/wc3/SKILL.md)) for automated match reviews and custom tooling.
 
 ## Build & Install
 
 ```sh
-go test ./...
+# Install directly with Go 1.22+
+go install github.com/tohweizhong/wc3-cli@latest
+
+# Or build from source
+go test -race ./...
 go vet ./...
 mkdir -p ~/.local/bin
 go build -o ~/.local/bin/wc3 .
 ```
 
-Make sure `~/.local/bin` is on your `PATH`.
+Make sure `$(go env GOPATH)/bin` (or `~/.local/bin`) is on your `PATH`.
 
 ## Configuration
 
 `wc3` works out of the box with zero configuration — it automatically detects standard Warcraft III replay folders on **macOS**, **Windows** (including OneDrive Documents), and **Linux** (native, Lutris, Wine, and Steam Proton). If multiple Battle.net account folders exist, it picks the one containing the most recent `.w3g` replay.
 
-To override the detected folder, set `WC3_REPLAY_DIR` or pass `--dir`:
+Optional environment variables:
 
 ```sh
-# macOS override example
+# Avoid repeating --player / --a on every command
+export WC3_PLAYER="YourName"
+
+# Override auto-detected replay folder (or pass --dir)
 export WC3_REPLAY_DIR="$HOME/Library/Application Support/Warcraft III/BattleNet/<id>/Replays"
 
-# Linux (custom Proton/Lutris prefix) override example
-export WC3_REPLAY_DIR="/path/to/prefix/drive_c/users/$USER/Documents/Warcraft III/BattleNet/<id>/Replays"
+# Override local history directory (default: ~/.local/share/wc3)
+export WC3_DATA_DIR="$HOME/.local/share/wc3"
 ```
 
 ## Usage
 
 ```sh
-# Newest replay summary (map, 4v4 teams, races, duration)
+# Newest replay summary (map, teams, races, duration)
 wc3 latest
 wc3 latest --json
 
@@ -41,12 +56,12 @@ wc3 build --player YourName --until 0 --json   # full match, newest replay
 
 # Compare two players in the same replay, across two replays, or vs. a benchmark JSON
 wc3 compare --a YourName --b OtherPlayer
-wc3 compare LastReplay.w3g gm_4v4.w3g --a YourName --b GMPlayer
+wc3 compare LastReplay.w3g ref_replay.w3g --a YourName --b RefPlayer
 wc3 compare --a YourName --baseline benchmarks/4v4-orc-hh.json
 
 # Build and inspect timing baselines (P25 / median / P75) in parallel
 wc3 benchmark build benchmarks/replays/4v4-orc-hh --format 4v4 --race Orc --unit "Headhunter,Berserker" --out benchmarks/4v4-orc-hh.json
-wc3 benchmark build --from-history --player YourName --format 4v4 --out my-4v4.json
+wc3 benchmark build --from-history --player YourName --out my-baseline.json
 wc3 benchmark show benchmarks/4v4-orc-hh.json
 
 # Watch replay folder for finished games (read-only polling + auto-logs to history.jsonl)
@@ -62,10 +77,24 @@ wc3 history path                               # print history.jsonl location
 
 > **Tip:** Enable **Automatically Save Replays** in Warcraft III (*Options → Gameplay*) so WC3 keeps every match in `Replays/Autosaved/Multiplayer/`. Running `wc3 watch` logs games live as they finish, and `wc3 history sync` backfills any games played while `watch` wasn't running — both deduplicate by SHA-256 hash.
 
+## Examples (`benchmarks/`)
+
+The [benchmarks/](benchmarks/README.md) directory includes two worked examples built from public high-MMR W3Champions replays to demonstrate what you can do with `wc3 build`, `wc3 compare`, and `wc3 benchmark`:
+
+- **1v1 (All Races):** [replays/1v1/](benchmarks/replays/1v1/) (4 games at 2170–2230 MMR covering Human, Orc, Undead, and Night Elf) + [1v1-high-mmr.json](benchmarks/1v1-high-mmr.json)
+- **4v4 (Orc HH/Berserker):** [replays/4v4-orc-hh/](benchmarks/replays/4v4-orc-hh/) (6 games at 1900–2100 MMR) + [4v4-orc-hh.json](benchmarks/4v4-orc-hh.json) + [4v4-orc-hh.md](benchmarks/4v4-orc-hh.md)
+
+Try them immediately without even having Warcraft III installed:
+```sh
+wc3 latest --dir benchmarks/replays/1v1
+wc3 compare benchmarks/replays/1v1/w3c_1v1_2228_OrcvUD_6b36508529a47ff1bf58962f.w3g --a Andyyc --b AngryAcolyte
+wc3 benchmark show benchmarks/1v1-high-mmr.json
+```
+
 ## Agent Skill (`agy`)
 
-The bundled skill lives in [skills/wc3/SKILL.md](skills/wc3/SKILL.md). Register `~/Documents/coding/wc3-cli/skills` in `~/.gemini/config/skills.json` so `agy` can invoke `wc3` automatically.
+The bundled skill lives in [skills/wc3/SKILL.md](skills/wc3/SKILL.md). Register `<path-to-wc3-cli>/skills` in `~/.gemini/config/skills.json` so your agent can invoke `wc3` automatically.
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md) for planned features (`compare`, APM, `--chat`, and multi-replay `stats`).
+See [ROADMAP.md](ROADMAP.md) for planned features (APM, `--chat`, idle worker metrics, and multi-replay `stats`).

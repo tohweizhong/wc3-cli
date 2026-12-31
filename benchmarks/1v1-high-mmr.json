@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "label": "W3C High-MMR 1v1 (All Races)",
+  "created_at": "2026-12-31T13:16:31Z",
+  "replays": 4,
+  "samples": 8,
+  "filters": {
+    "format": "1v1",
+    "min_duration": "5m0s"
+  },
+  "hero_counts": {
+    "Archmage": 1,
+    "Blademaster": 1,
+    "Blood Mage": 1,
+    "Dark Ranger": 1,
+    "Death Knight": 2,
+    "Demon Hunter": 3,
+    "Far Seer": 1,
+    "Keeper of the Grove": 1,
+    "Lich": 2,
+    "Naga Sea Witch": 4,
+    "Paladin": 1,
+    "Pandaren Brewmaster": 1,
+    "Pit Lord": 1,
+    "Shadow Hunter": 1,
+    "Tauren Chieftain": 1
+  },
+  "upgrade_counts": {
+    "Abolish Magic": 2,
+    "Animal War Training": 1,
+    "Berserker Strength": 1,
+    "Berserker Upgrade": 1,
+    "Creature Attack": 1,
+    "Destroyer Form": 2,
+    "Disease Cloud": 1,
+    "Druid of the Claw Training": 2,
+    "Ensnare": 1,
+    "Flare": 1,
+    "Fragmentation Shards": 1,
+    "Ghoul Frenzy": 2,
+    "Improved Lumber Harvesting": 1,
+    "Iron Forged Swords": 1,
+    "Mark of the Claw": 1,
+    "Nature's Blessing": 2,
+    "Priest Training": 1,
+    "Reinforced Defenses": 2,
+    "Reinforced Hides": 1,
+    "Shaman Training": 1,
+    "Steel Ranged Weapons": 1,
+    "Stone Form": 1,
+    "Storm Hammers": 1,
+    "Strength of the Wild": 1,
+    "Sundering Blades": 1,
+    "Troll Regeneration": 1,
+    "Ultravision": 2,
+    "War Drums Damage Increase": 1,
+    "Well Spring": 1
+  },
+  "metrics": {
+    "altar_ms": {
+      "count": 8,
+      "p25": 2071,
+      "p50": 4876,
+      "p75": 6548,
+      "mean": 4516
+    },
+    "first_prod_ms": {
+      "count": 8,
+      "p25": 14573,
+      "p50": 20760,
+      "p75": 24624,
+      "mean": 19744
+    },
+    "hero1_ms": {
+      "count": 8,
+      "p25": 65745,
+      "p50": 67621,
+      "p75": 69953,
+      "mean": 68356
+    },
+    "hero2_ms": {
+      "count": 8,
+      "p25": 306373,
+      "p50": 334756,
+      "p75": 425190,
+      "mean": 377219
+    },
+    "hero3_ms": {
+      "count": 6,
+      "p25": 551138,
+      "p50": 655441,
+      "p75": 685650,
+      "mean": 640515
+    },
+    "tier2_ms": {
+      "count": 8,
+      "p25": 164413,
+      "p50": 187531,
+      "p75": 273990,
+      "mean": 223020
+    },
+    "tier3_ms": {
+      "count": 6,
+      "p25": 375758,
+      "p50": 479160,
+      "p75": 497850,
+      "mean": 462555
+    },
+    "first_expo_ms": {
+      "count": 4,
+      "p25": 214455,
+      "p50": 228586,
+      "p75": 243818,
+      "mean": 229688
+    },
+    "workers_5m": {
+      "count": 8,
+      "p25": 7,
+      "p50": 12,
+      "p75": 13,
+      "mean": 10
+    },
+    "workers_total": {
+      "count": 8,
+      "p25": 7,
+      "p50": 18,
+      "p75": 19,
+      "mean": 15
+    },
+    "combat_units_5m": {
+      "count": 8,
+      "p25": 3,
+      "p50": 5,
+      "p75": 8,
+      "mean": 6
+    },
+    "combat_units_total": {
+      "count": 8,
+      "p25": 15,
+      "p50": 27,
+      "p75": 33,
+      "mean": 24
+    },
+    "cancels": {
+      "count": 8,
+      "p25": 0,
+      "p50": 0,
+      "p75": 0,
+      "mean": 1
+    },
+    "upgrades_total": {
+      "count": 8,
+      "p25": 3,
+      "p50": 5,
+      "p75": 8,
+      "mean": 6
+    }
+  }
+}

@@ -44,7 +44,7 @@ func runCompare(args []string, stdout, stderr io.Writer) error {
 	flags.SetOutput(stderr)
 
 	dir := flags.String("dir", os.Getenv("WC3_REPLAY_DIR"), "replay directory (default: WC3_REPLAY_DIR or auto-detected)")
-	playerAQuery := flags.String("a", "", "player A name, BattleTag prefix, or substring (required)")
+	playerAQuery := flags.String("a", os.Getenv("WC3_PLAYER"), "player A name, BattleTag prefix, or substring (default: WC3_PLAYER)")
 	playerBQuery := flags.String("b", "", "player B name, BattleTag prefix, or substring (required unless --baseline is set)")
 	replayBFlag := flags.String("b-replay", "", "optional second replay file for player B (defaults to second positional arg or same replay)")
 	baselinePath := flags.String("baseline", "", "compare player A against a saved benchmark JSON file instead of player B")

@@ -261,6 +261,21 @@ func TestRunAutoDetectWithoutEnvOrFlag(t *testing.T) {
 	if buildOut.Player.Name != "OrcPlayer#1234" {
 		t.Errorf("player = %q, want OrcPlayer#1234", buildOut.Player.Name)
 	}
+
+	// Verify WC3_PLAYER removes the need to repeat --player / --a.
+	t.Setenv("WC3_PLAYER", "orcplayer")
+	stdout.Reset()
+	stderr.Reset()
+	if err := run([]string{"build", "--json"}, &stdout, &stderr); err != nil {
+		t.Fatalf("WC3_PLAYER build failed: %v (stderr: %s)", err, stderr.String())
+	}
+	var envBuildOut buildOutput
+	if err := json.Unmarshal(stdout.Bytes(), &envBuildOut); err != nil {
+		t.Fatalf("invalid WC3_PLAYER build JSON: %v", err)
+	}
+	if envBuildOut.Player.Name != "OrcPlayer#1234" {
+		t.Errorf("WC3_PLAYER build player = %q, want OrcPlayer#1234", envBuildOut.Player.Name)
+	}
 }
 
 func TestRunWatchDetectsNewReplay(t *testing.T) {

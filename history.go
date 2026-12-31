@@ -661,7 +661,8 @@ func runHistoryList(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("wc3 history list", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dataDirFlag := fs.String("data-dir", "", "data directory (default: WC3_DATA_DIR or ~/.local/share/wc3)")
-	playerQuery := fs.String("player", "", "filter to matches containing this player (exact, BattleTag prefix, or substring)")
+	playerQuery := fs.String("player", os.Getenv("WC3_PLAYER"), "filter to matches containing this player (default: WC3_PLAYER)")
+	allPlayers := fs.Bool("all", false, "list all recorded matches (ignores WC3_PLAYER)")
 	limit := fs.Int("limit", 20, "maximum matches to display (0 for all)")
 	jsonOut := fs.Bool("json", false, "output as JSON")
 
@@ -675,6 +676,9 @@ func runHistoryList(args []string, stdout, stderr io.Writer) error {
 			return nil
 		}
 		return err
+	}
+	if *allPlayers {
+		*playerQuery = ""
 	}
 
 	dataDir, err := resolveDataDir(*dataDirFlag)
