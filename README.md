@@ -7,7 +7,7 @@ Read-only Warcraft III (`.w3g`) replay CLI written in 100% Go standard library (
 1. **Instant Post-Game Build Review (`wc3 latest`, `wc3 build`)** — Inspect any player's opening, hero/tech timings, upgrades, and cancels in under a second without opening Warcraft III's replay viewer. Auto-detects replay folders on macOS, Windows, and Linux.
 2. **Side-by-Side Comparison (`wc3 compare`)** — Compare your match against another player in the same lobby, against a downloaded pro/W3Champions replay, or against a saved benchmark JSON (`--baseline`) with exact timing and unit-count deltas.
 3. **Timing Baselines from Any Replay Set (`wc3 benchmark`)** — Parse a folder of reference `.w3g` replays in parallel (filtered by format, race, hero, or unit archetype) into a shareable P25 / median / P75 baseline JSON, or build a personal baseline from your own match history (`--from-history`).
-4. **Automatic Read-Only Match History (`wc3 watch`, `wc3 history`)** — Keep a permanent, SHA-256-deduplicated local log (`~/.local/share/wc3/history.jsonl`) of finished matches as you play (`wc3 watch`) or recursively synced from `Replays/Autosaved/` (`wc3 history sync`), without ever modifying Warcraft III's `Replays` folder.
+4. **Automatic Match History & Stats (`wc3 watch`, `wc3 history`, `wc3 stats`)** — Keep a permanent, SHA-256-deduplicated local log (`~/.local/share/wc3/history.jsonl`) of finished matches as you play (`wc3 watch`) or recursively synced from `Replays/Autosaved/` (`wc3 history sync`), and aggregate winrates, APM, and average timings by hero, race, and map (`wc3 stats`) without ever modifying Warcraft III's `Replays` folder.
 5. **AI Replay Coaching & Scripting (`--json` + Agent Skill)** — Every command supports structured `--json` output, paired with a bundled agent skill ([skills/wc3/SKILL.md](skills/wc3/SKILL.md)) for automated match reviews and custom tooling.
 
 ## Build & Install
@@ -64,6 +64,12 @@ wc3 benchmark build benchmarks/replays/4v4-orc-hh --format 4v4 --race Orc --unit
 wc3 benchmark build --from-history --player YourName --out my-baseline.json
 wc3 benchmark show benchmarks/4v4-orc-hh.json
 
+# Aggregate winrates, APM, and average timings by hero, race, and map
+wc3 stats --player YourName                    # from ~/.local/share/wc3/history.jsonl
+wc3 stats --player YourName --last 20 --md     # recent 20 games as Markdown report
+wc3 stats --dir benchmarks/replays/1v1         # scan any replay folder in parallel
+wc3 stats --player YourName --csv > stats.csv  # export per-match stats to CSV
+
 # Watch replay folder for finished games (read-only polling + auto-logs to history.jsonl)
 wc3 watch --player YourName --until 5m
 wc3 watch --player YourName --archive          # also copy each .w3g to ~/.local/share/wc3/replays/
@@ -97,4 +103,4 @@ The bundled skill lives in [skills/wc3/SKILL.md](skills/wc3/SKILL.md). Register 
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md) for planned features (`--chat`, idle worker metrics, multi-replay `stats`, and release packaging).
+See [ROADMAP.md](ROADMAP.md) for planned features (`--chat`, idle worker metrics, and release packaging).

@@ -788,6 +788,19 @@ func inferPlayerOutcome(rep *Replay, target Player) string {
 		return "lost"
 	}
 
+	// If any active player received WC3's confirmed victory code (0x09), we know the winning team.
+	for _, p := range rep.Players {
+		if p.Observer {
+			continue
+		}
+		if p.LeaveResult == 0x09 {
+			if p.Team == target.Team {
+				return "won"
+			}
+			return "lost"
+		}
+	}
+
 	// Count active players remaining at end of replay per team.
 	// A player who actively left has LeaveReason == 0x01 and LeaveResult == 0x0d (or left well before end).
 	earlyLeft := func(p Player) bool {

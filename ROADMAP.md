@@ -21,9 +21,8 @@
 ## v0.3 — Multi-Replay Trends & Match History (Concurrency Practice)
 - [x] **Autosaved replay discovery (`wc3 history sync`)**: recursively scan `Replays/` and `Autosaved/Multiplayer/` subfolders (read-only) with SHA-256 deduplication so permanently saved WC3 replays are indexed alongside `LastReplay.w3g`
 - [x] **Local match history (`~/.local/share/wc3/history.jsonl`)**: keep WC3's `Replays` folder strictly read-only; append-only JSONL log written automatically by `wc3 watch`, `wc3 history record`, and `wc3 history sync` (plus optional `--archive` copy to `~/.local/share/wc3/replays/`), designed to graduate cleanly to SQLite (`matches.db` via `database/sql`) if ad-hoc SQL queries across hundreds of matches are needed
-- [ ] **`wc3 stats`**: parse archived `.w3g` replays or `history.jsonl` in parallel using Go goroutines + worker pools
-- [ ] Aggregate average Hero 1 / Tier 2 / Tier 3 timings, most-played maps, and win/loss trends by hero opening and race
-- [ ] Optional CSV / Markdown summary export for tracking progress over time
+- [x] **`wc3 stats`**: aggregate winrates (separating confirmed vs. inferred outcomes), APM, and average Hero 1 / Tier 2 / Tier 3 / Expo timings grouped by first hero, race, and map from `history.jsonl` or parallel `--dir` replay scans
+- [x] **CSV & Markdown summary export**: `--md` and `--csv` flags on `wc3 stats` for tracking progress over time
 
 ## v0.4 — Cross-Platform & Packaging
 - [ ] Verify end-to-end on Ubuntu 26.04 LTS with Warcraft III under Proton / Lutris

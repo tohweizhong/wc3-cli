@@ -39,13 +39,14 @@ wc3 watch --player "<name>" --until 5m
 ```
 Read-only 2-second polling (`--interval`, `--once`, `--json`, `--archive`, `--no-history` supported). Automatically appends each finished game to `~/.local/share/wc3/history.jsonl`.
 
-### 4. Sync and query local match history (`~/.local/share/wc3/history.jsonl`)
+### 4. Sync, query, and aggregate local match history (`~/.local/share/wc3/history.jsonl`)
 ```sh
 wc3 history sync --json
 wc3 history --player "<name>" --limit 20 --json
-wc3 history record --json
+wc3 stats --player "<name>" --json
+wc3 stats --dir <replay-dir> --json
 ```
-`wc3 history sync` recursively scans `Replays/` and `Autosaved/Multiplayer/` read-only and deduplicates by SHA-256 hash.
+`wc3 history sync` recursively scans `Replays/` and `Autosaved/Multiplayer/` read-only and deduplicates by SHA-256 hash. `wc3 stats` computes winrates, APM, and average timings grouped by hero, race, and map (`--md` and `--csv` exports supported).
 
 ### 5. Compare against another player or a benchmark baseline
 ```sh

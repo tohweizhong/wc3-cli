@@ -95,13 +95,15 @@ func runWithContext(ctx context.Context, args []string, stdout, stderr io.Writer
 		return runCompare(args[1:], stdout, stderr)
 	case "benchmark":
 		return runBenchmark(args[1:], stdout, stderr)
+	case "stats":
+		return runStats(args[1:], stdout, stderr)
 	case "watch":
 		return runWatch(ctx, args[1:], stdout, stderr)
 	case "history":
 		return runHistory(args[1:], stdout, stderr)
 	default:
 		printRootUsage(stderr)
-		return fmt.Errorf("unknown command %q (expected: latest, build, compare, benchmark, watch, history)", args[0])
+		return fmt.Errorf("unknown command %q (expected: latest, build, compare, benchmark, stats, watch, history)", args[0])
 	}
 }
 
@@ -120,12 +122,13 @@ Commands:
   build      Show a player's build order up to a time cutoff
   compare    Compare two players (same or different replays) or vs. a benchmark baseline
   benchmark  Build and inspect P25/median/P75 timing baselines from replay folders or history
+  stats      Aggregate winrates, APM, and average timings by hero, race, and map
   watch      Poll a replay folder, inspect finished games, and append to history.jsonl
   history    Manage local append-only match history (list, record, sync, path)
 
 Environment:
   WC3_REPLAY_DIR   Override auto-detected replay folder when --dir is not specified
-  WC3_PLAYER       Default player name / BattleTag prefix for build, compare, watch, and history
+  WC3_PLAYER       Default player name / BattleTag prefix for build, compare, stats, watch, and history
   WC3_DATA_DIR     Override local history directory (default: ~/.local/share/wc3)
 
 Run "wc3 <command> --help" for command flags.`)
