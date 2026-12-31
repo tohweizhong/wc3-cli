@@ -70,7 +70,17 @@ type BuildAction struct {
 	Category string `json:"category"`
 }
 
-// Replay holds parsed metadata, players, and build-order actions from a .w3g file.
+// ChatMessage represents an in-game or lobby chat message decoded from a 0x20 block.
+type ChatMessage struct {
+	TimeMS   uint32 `json:"time_ms"`
+	Time     string `json:"time"`
+	PlayerID uint8  `json:"player_id"`
+	Player   string `json:"player"`
+	Mode     string `json:"mode"`
+	Message  string `json:"message"`
+}
+
+// Replay holds parsed metadata, players, chat messages, and build-order actions from a .w3g file.
 type Replay struct {
 	Header            w3gHeader
 	DecompressedBytes int
@@ -81,6 +91,7 @@ type Replay struct {
 	Format            string
 	Players           []Player
 	Actions           []BuildAction
+	Chat              []ChatMessage
 }
 
 func (h w3gHeader) isReforgedBlockHeader() bool {
@@ -339,6 +350,7 @@ func parseDecompressedReplay(hdr w3gHeader, data []byte) (*Replay, error) {
 	// Walk replay data blocks.
 	var elapsedMS uint32
 	var actions []BuildAction
+	var chat []ChatMessage
 	apmTotal := make(map[uint8]int)
 	apmEarly := make(map[uint8]int)
 	const apmEarlyWindowMS = 5 * 60 * 1000
@@ -406,8 +418,17 @@ func parseDecompressedReplay(hdr w3gHeader, data []byte) (*Replay, error) {
 				pos = len(data)
 				break
 			}
+			pid := data[pos+1]
 			n := int(binary.LittleEndian.Uint16(data[pos+2 : pos+4]))
-			pos += 4 + n
+			end := pos + 4 + n
+			if end > len(data) {
+				pos = len(data)
+				break
+			}
+			if msg, ok := parseChatBlock(data[pos+4:end], pid, elapsedMS, playersByID); ok {
+				chat = append(chat, msg)
+			}
+			pos = end
 		case 0x22: // Checksum
 			if pos+2 > len(data) {
 				pos = len(data)
@@ -459,7 +480,61 @@ func parseDecompressedReplay(hdr w3gHeader, data []byte) (*Replay, error) {
 		Format:            inferMatchFormat(players),
 		Players:           players,
 		Actions:           actions,
+		Chat:              chat,
 	}, nil
+}
+
+func parseChatBlock(payload []byte, pid uint8, timeMS uint32, playersByID map[uint8]*Player) (ChatMessage, bool) {
+	if len(payload) < 2 {
+		return ChatMessage{}, false
+	}
+	flags := payload[0]
+	var mode string
+	var msgBytes []byte
+	switch flags {
+	case 0x20:
+		if len(payload) < 6 {
+			return ChatMessage{}, false
+		}
+		switch binary.LittleEndian.Uint32(payload[1:5]) {
+		case 0x00:
+			mode = "all"
+		case 0x01:
+			mode = "allies"
+		case 0x02:
+			mode = "observers"
+		default:
+			mode = "private"
+		}
+		msgBytes = payload[5:]
+	case 0x10:
+		mode = "lobby"
+		msgBytes = payload[1:]
+	default:
+		return ChatMessage{}, false
+	}
+
+	if idx := bytes.IndexByte(msgBytes, 0); idx >= 0 {
+		msgBytes = msgBytes[:idx]
+	}
+	text := strings.TrimSpace(string(msgBytes))
+	if text == "" {
+		return ChatMessage{}, false
+	}
+
+	playerName := fmt.Sprintf("Player %d", pid)
+	if p, ok := playersByID[pid]; ok && p.Name != "" {
+		playerName = p.Name
+	}
+
+	return ChatMessage{
+		TimeMS:   timeMS,
+		Time:     formatGameTime(timeMS),
+		PlayerID: pid,
+		Player:   playerName,
+		Mode:     mode,
+		Message:  text,
+	}, true
 }
 
 func computeAPM(actionCount int, durationMS uint32) int {

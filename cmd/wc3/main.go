@@ -31,8 +31,9 @@ type latestOutput struct {
 	Map               string   `json:"map"`
 	Format            string   `json:"format"`
 	Duration          string   `json:"duration"`
-	DurationMS        uint32   `json:"duration_ms"`
-	Players           []Player `json:"players"`
+	DurationMS        uint32        `json:"duration_ms"`
+	Players           []Player      `json:"players"`
+	Chat              []ChatMessage `json:"chat,omitempty"`
 }
 
 type buildPlayerInfo struct {
@@ -147,6 +148,7 @@ func runLatest(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 
 	dir := fs.String("dir", os.Getenv("WC3_REPLAY_DIR"), "directory to search for .w3g files (default: WC3_REPLAY_DIR or auto-detected)")
+	chatOut := fs.Bool("chat", false, "include in-game chat log")
 	jsonOut := fs.Bool("json", false, "output as JSON")
 
 	reordered := reorderFlags(args, map[string]bool{"dir": true})
@@ -157,21 +159,35 @@ func runLatest(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	resolvedDir, err := resolveReplayDir(*dir)
-	if err != nil {
-		return err
+	var replayPath string
+	var info os.FileInfo
+	if len(fs.Args()) > 0 {
+		var err error
+		replayPath, err = resolveReplayPath(fs.Args(), *dir)
+		if err != nil {
+			return err
+		}
+		info, err = os.Stat(replayPath)
+		if err != nil {
+			return err
+		}
+	} else {
+		resolvedDir, err := resolveReplayDir(*dir)
+		if err != nil {
+			return err
+		}
+		newest, err := findNewestReplay(resolvedDir)
+		if err != nil {
+			return err
+		}
+		replayPath = filepath.Join(resolvedDir, newest.Name())
+		info = newest
 	}
 
-	newest, err := findNewestReplay(resolvedDir)
-	if err != nil {
-		return err
-	}
-
-	replayPath := filepath.Join(resolvedDir, newest.Name())
-	return emitLatest(replayPath, newest, *jsonOut, stdout)
+	return emitLatest(replayPath, info, *chatOut, *jsonOut, stdout)
 }
 
-func emitLatest(replayPath string, info os.FileInfo, jsonOut bool, stdout io.Writer) error {
+func emitLatest(replayPath string, info os.FileInfo, chatOut, jsonOut bool, stdout io.Writer) error {
 	rep, err := parseReplay(replayPath)
 	if err != nil {
 		return err
@@ -191,6 +207,9 @@ func emitLatest(replayPath string, info os.FileInfo, jsonOut bool, stdout io.Wri
 		Duration:          (time.Duration(rep.DurationMS) * time.Millisecond).String(),
 		DurationMS:        rep.DurationMS,
 		Players:           rep.Players,
+	}
+	if chatOut {
+		out.Chat = rep.Chat
 	}
 
 	if jsonOut {
@@ -215,6 +234,16 @@ func emitLatest(replayPath string, info os.FileInfo, jsonOut bool, stdout io.Wri
 			apm = fmt.Sprintf(" | %3d APM", p.APM)
 		}
 		fmt.Fprintf(stdout, "  Team %d | %-22s | %-9s%s%s\n", p.Team+1, p.Name, p.Race, apm, left)
+	}
+	if chatOut {
+		if len(rep.Chat) == 0 {
+			fmt.Fprintln(stdout, "Chat: (none)")
+		} else {
+			fmt.Fprintln(stdout, "Chat:")
+			for _, m := range rep.Chat {
+				fmt.Fprintf(stdout, "  %s  %-11s  %s: %s\n", m.Time, "["+m.Mode+"]", m.Player, m.Message)
+			}
+		}
 	}
 	return nil
 }
@@ -432,7 +461,7 @@ func runWatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 			if *playerQuery != "" {
 				emitErr = emitBuild(replayPath, *playerQuery, *until, *raw, *jsonOut, stdout)
 			} else {
-				emitErr = emitLatest(replayPath, info, *jsonOut, stdout)
+				emitErr = emitLatest(replayPath, info, false, *jsonOut, stdout)
 			}
 			if emitErr != nil {
 				fmt.Fprintf(stderr, "watch: skipping %s: %v\n", info.Name(), emitErr)

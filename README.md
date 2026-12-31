@@ -12,6 +12,42 @@ Read-only Warcraft III (`.w3g`) replay CLI written in 100% Go standard library (
 4. **Automatic Match History & Stats (`wc3 watch`, `wc3 history`, `wc3 stats`)** — Keep a permanent, SHA-256-deduplicated local log (`~/.local/share/wc3/history.jsonl`) of finished matches as you play (`wc3 watch`) or recursively synced from `Replays/Autosaved/` (`wc3 history sync`), and aggregate winrates, APM, and average timings by hero, race, and map (`wc3 stats`) without ever modifying Warcraft III's `Replays` folder.
 5. **AI Replay Coaching & Scripting (`--json` + Agent Skill)** — Every command supports structured `--json` output, paired with a bundled agent skill ([skills/wc3/SKILL.md](skills/wc3/SKILL.md)) for automated match reviews and custom tooling.
 
+### Sample Output
+
+```text
+$ wc3 compare benchmarks/replays/1v1/w3c_1v1_2228_OrcvUD_6b36508529a47ff1bf58962f.w3g --a Andyyc --b AngryAcolyte
+Compare: Andyyc#3211 (Orc, w3c_1v1_2228_OrcvUD_6b36508529a47ff1bf58962f.w3g) vs. AngryAcolyte#1835 (Undead, w3c_1v1_2228_OrcvUD_6b36508529a47ff1bf58962f.w3g)
+METRIC                Andyyc#3211               AngryAcolyte#1835     DELTA (A-B)
+Altar                 00:05                     00:08                 -2s
+First Production      00:32                     00:03                 +28s
+Hero 1                Far Seer (01:06)          Death Knight (01:13)  -6s
+Hero 2                Shadow Hunter (05:05)     Lich (05:21)          -15s
+Hero 3                Tauren Chieftain (08:11)  Dark Ranger (08:40)   -29s
+Tier 2                02:43                     02:57                 -14s
+Tier 3                05:36                     05:43                 -7s
+Workers @ 5:00        6                         3                     +3
+Combat Units @ 5:00   7                         10                    -3
+Upgrades              7                         2                     +5
+APM                   231                       275                   -44
+APM (0-5m)            257                       253                   +4
+```
+
+```text
+$ wc3 stats --dir benchmarks/replays/1v1
+Stats for All Players (4 matches, 8 samples)
+Record:  4W - 4L - 0? (50.0% decided; 8 confirmed, 0 inferred)
+Avg:     Duration 18:51 | APM 231 (0-5m: 226) | W5m 10.3 | U5m 5.5 | Upgrades 5.8
+Timings: Altar 00:04 | Hero1 01:08 | T2 03:43 | T3 07:42 | Expo 03:49
+
+BY FIRST HERO
+HERO          GAMES  W-L  WIN%    AVG H1  AVG T2  AVG T3  APM
+Demon Hunter  3      1-2  33.3%   01:07   03:27   09:14   233
+Death Knight  2      1-1  50.0%   01:13   04:21   07:02   257
+Archmage      1      1-0  100.0%  01:04   05:16   08:05   231
+Far Seer      1      1-0  100.0%  01:06   02:43   05:36   231
+Blademaster   1      0-1  0.0%    01:04   02:38   -       174
+```
+
 ## Build & Install
 
 Download a prebuilt binary for **macOS**, **Windows**, or **Linux** from [GitHub Releases](https://github.com/tohweizhong/wc3-cli/releases), or install with Go:
@@ -49,8 +85,9 @@ export WC3_DATA_DIR="$HOME/.local/share/wc3"
 ## Usage
 
 ```sh
-# Newest replay summary (map, teams, races, duration)
+# Newest replay summary (map, teams, races, APM, duration, optional chat log)
 wc3 latest
+wc3 latest --chat
 wc3 latest --json
 
 # Build order for a player (exact BattleTag or prefix before '#')
@@ -107,4 +144,4 @@ The bundled skill lives in [skills/wc3/SKILL.md](skills/wc3/SKILL.md). Register 
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md) for planned features (`--chat`, idle worker metrics, and release packaging).
+See [ROADMAP.md](ROADMAP.md) for planned features (idle worker metrics, Ubuntu Proton/Lutris verification, and `v0.1.0`+ releases).

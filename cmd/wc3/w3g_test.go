@@ -447,3 +447,37 @@ func TestPlayerAPMCalculation(t *testing.T) {
 		t.Errorf("p2 APM=(%d, 5m:%d), want (3, 3) using active play time", p2.APM, p2.APM5m)
 	}
 }
+
+func TestParseChatBlock(t *testing.T) {
+	players := map[uint8]*Player{
+		1: {ID: 1, Name: "PlayerOne#1111"},
+		2: {ID: 2, Name: "PlayerTwo#2222"},
+	}
+
+	// All-chat message (flags=0x20, mode=0x00)
+	var allBuf bytes.Buffer
+	allBuf.WriteByte(0x20)
+	_ = binary.Write(&allBuf, binary.LittleEndian, uint32(0x00))
+	allBuf.WriteString("glhf\x00")
+	msg, ok := parseChatBlock(allBuf.Bytes(), 1, 5000, players)
+	if !ok || msg.Mode != "all" || msg.Player != "PlayerOne#1111" || msg.Message != "glhf" || msg.Time != "00:05" {
+		t.Errorf("unexpected all-chat parse: ok=%v msg=%+v", ok, msg)
+	}
+
+	// Allied-chat message (flags=0x20, mode=0x01)
+	var allyBuf bytes.Buffer
+	allyBuf.WriteByte(0x20)
+	_ = binary.Write(&allyBuf, binary.LittleEndian, uint32(0x01))
+	allyBuf.WriteString("pushing at 8:30\x00")
+	msg2, ok := parseChatBlock(allyBuf.Bytes(), 2, 480000, players)
+	if !ok || msg2.Mode != "allies" || msg2.Player != "PlayerTwo#2222" || msg2.Message != "pushing at 8:30" {
+		t.Errorf("unexpected ally-chat parse: ok=%v msg=%+v", ok, msg2)
+	}
+
+	// Lobby chat (flags=0x10)
+	lobby := append([]byte{0x10}, []byte("ready?\x00")...)
+	msg3, ok := parseChatBlock(lobby, 1, 0, players)
+	if !ok || msg3.Mode != "lobby" || msg3.Message != "ready?" {
+		t.Errorf("unexpected lobby-chat parse: ok=%v msg=%+v", ok, msg3)
+	}
+}
