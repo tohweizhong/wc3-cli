@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -111,7 +112,11 @@ func TestRunBuildBareFilenameViaEnvDir(t *testing.T) {
 }
 
 func TestRunHelpAndErrors(t *testing.T) {
+	emptyHome := t.TempDir()
 	t.Setenv("WC3_REPLAY_DIR", "")
+	t.Setenv("HOME", emptyHome)
+	t.Setenv("USERPROFILE", emptyHome)
+	t.Setenv("OneDrive", "")
 
 	for _, args := range [][]string{
 		{"--help"},
@@ -127,12 +132,141 @@ func TestRunHelpAndErrors(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	if err := run([]string{"latest"}, &stdout, &stderr); err == nil {
-		t.Error("expected error when neither --dir nor WC3_REPLAY_DIR is set")
+		t.Error("expected error when no replay dir can be found and neither --dir nor WC3_REPLAY_DIR is set")
+	}
+}
+
+func TestDiscoverReplayDirCrossPlatform(t *testing.T) {
+	now := time.Now()
+
+	t.Run("darwin picks BattleNet account with newest replay", func(t *testing.T) {
+		home := t.TempDir()
+		olderDir := filepath.Join(home, "Library", "Application Support", "Warcraft III", "BattleNet", "111111", "Replays")
+		newerDir := filepath.Join(home, "Library", "Application Support", "Warcraft III", "BattleNet", "222222", "Replays")
+		if err := os.MkdirAll(olderDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(newerDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeSampleReplayFile(t, olderDir, "LastReplay.w3g", now.Add(-1*time.Hour))
+		writeSampleReplayFile(t, newerDir, "LastReplay.w3g", now)
+
+		got, err := discoverReplayDir("darwin", home, "")
+		if err != nil {
+			t.Fatalf("discoverReplayDir darwin: %v", err)
+		}
+		if got != newerDir {
+			t.Errorf("got %q, want %q", got, newerDir)
+		}
+	})
+
+	t.Run("darwin falls back to empty existing replay dir", func(t *testing.T) {
+		home := t.TempDir()
+		emptyDir := filepath.Join(home, "Library", "Application Support", "Warcraft III", "BattleNet", "999999", "Replays")
+		if err := os.MkdirAll(emptyDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		got, err := discoverReplayDir("darwin", home, "")
+		if err != nil {
+			t.Fatalf("discoverReplayDir empty: %v", err)
+		}
+		if got != emptyDir {
+			t.Errorf("got %q, want %q", got, emptyDir)
+		}
+	})
+
+	t.Run("windows detects OneDrive Documents replay dir", func(t *testing.T) {
+		home := t.TempDir()
+		oneDrive := filepath.Join(home, "OneDrive")
+		replayDir := filepath.Join(oneDrive, "Documents", "Warcraft III", "BattleNet", "424242", "Replays")
+		if err := os.MkdirAll(replayDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeSampleReplayFile(t, replayDir, "LastReplay.w3g", now)
+
+		got, err := discoverReplayDir("windows", home, oneDrive)
+		if err != nil {
+			t.Fatalf("discoverReplayDir windows OneDrive: %v", err)
+		}
+		if got != replayDir {
+			t.Errorf("got %q, want %q", got, replayDir)
+		}
+	})
+
+	t.Run("linux detects Lutris and Steam Proton replay dirs", func(t *testing.T) {
+		home := t.TempDir()
+		lutrisDir := filepath.Join(home, "Games", "battlenet", "drive_c", "users", "player", "Documents", "Warcraft III", "BattleNet", "100", "Replays")
+		protonDir := filepath.Join(home, ".local", "share", "Steam", "steamapps", "compatdata", "12345", "pfx", "drive_c", "users", "steamuser", "Documents", "Warcraft III", "BattleNet", "200", "Replays")
+		if err := os.MkdirAll(lutrisDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(protonDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeSampleReplayFile(t, lutrisDir, "LastReplay.w3g", now.Add(-2*time.Hour))
+		writeSampleReplayFile(t, protonDir, "LastReplay.w3g", now)
+
+		got, err := discoverReplayDir("linux", home, "")
+		if err != nil {
+			t.Fatalf("discoverReplayDir linux: %v", err)
+		}
+		if got != protonDir {
+			t.Errorf("got %q, want %q", got, protonDir)
+		}
+	})
+}
+
+func TestRunAutoDetectWithoutEnvOrFlag(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("WC3_REPLAY_DIR", "")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("OneDrive", "")
+
+	var replayDir string
+	switch runtime.GOOS {
+	case "darwin":
+		replayDir = filepath.Join(home, "Library", "Application Support", "Warcraft III", "BattleNet", "306369692", "Replays")
+	default:
+		replayDir = filepath.Join(home, "Documents", "Warcraft III", "BattleNet", "306369692", "Replays")
+	}
+	if err := os.MkdirAll(replayDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeSampleReplayFile(t, replayDir, "LastReplay.w3g", time.Now())
+
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"latest", "--json"}, &stdout, &stderr); err != nil {
+		t.Fatalf("auto-detected latest failed: %v (stderr: %s)", err, stderr.String())
+	}
+	var latest latestOutput
+	if err := json.Unmarshal(stdout.Bytes(), &latest); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if latest.Name != "LastReplay.w3g" {
+		t.Errorf("name = %q, want LastReplay.w3g", latest.Name)
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if err := run([]string{"build", "LastReplay.w3g", "--player", "orcplayer", "--json"}, &stdout, &stderr); err != nil {
+		t.Fatalf("auto-detected build failed: %v (stderr: %s)", err, stderr.String())
+	}
+	var buildOut buildOutput
+	if err := json.Unmarshal(stdout.Bytes(), &buildOut); err != nil {
+		t.Fatalf("invalid build JSON: %v", err)
+	}
+	if buildOut.Player.Name != "OrcPlayer#1234" {
+		t.Errorf("player = %q, want OrcPlayer#1234", buildOut.Player.Name)
 	}
 }
 
 func TestRunWatchDetectsNewReplay(t *testing.T) {
 	dir := t.TempDir()
+	dataDir := t.TempDir()
+	t.Setenv("WC3_DATA_DIR", dataDir)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
@@ -163,5 +297,13 @@ func TestRunWatchDetectsNewReplay(t *testing.T) {
 	}
 	if out.Name != "LastReplay.w3g" || out.Player.Name != "OrcPlayer#1234" {
 		t.Errorf("unexpected watch output: %+v", out)
+	}
+
+	matches, err := loadHistory(historyFilePath(dataDir))
+	if err != nil {
+		t.Fatalf("loadHistory after watch: %v", err)
+	}
+	if len(matches) != 1 {
+		t.Errorf("expected watch to record 1 match into history.jsonl, got %d", len(matches))
 	}
 }

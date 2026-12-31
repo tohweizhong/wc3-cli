@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "label": "W3C High-MMR 4v4 Orc (Headhunter/Berserker)",
+  "created_at": "2026-12-31T03:02:27Z",
+  "replays": 6,
+  "samples": 10,
+  "filters": {
+    "format": "4v4",
+    "race": "Orc",
+    "unit": "Headhunter,Berserker",
+    "min_unit": 6,
+    "min_duration": "5m0s"
+  },
+  "hero_counts": {
+    "Blademaster": 7,
+    "Far Seer": 3,
+    "Shadow Hunter": 10,
+    "Tauren Chieftain": 3
+  },
+  "upgrade_counts": {
+    "Berserker Upgrade": 7,
+    "Ensnare": 1,
+    "Envenomed Spears": 2,
+    "Pulverize": 1,
+    "Reinforced Defenses": 8,
+    "Shaman Training": 4,
+    "Spiked Barricades": 5,
+    "Steel Ranged Weapons": 6,
+    "Steel Unit Armor": 2,
+    "Troll Regeneration": 4,
+    "War Drums Damage Increase": 3,
+    "Witch Doctor Training": 6
+  },
+  "metrics": {
+    "altar_ms": {
+      "count": 10,
+      "p25": 4231,
+      "p50": 6090,
+      "p75": 8513,
+      "mean": 6789
+    },
+    "first_prod_ms": {
+      "count": 10,
+      "p25": 65204,
+      "p50": 66691,
+      "p75": 68519,
+      "mean": 67063
+    },
+    "hero1_ms": {
+      "count": 10,
+      "p25": 68511,
+      "p50": 68924,
+      "p75": 71641,
+      "mean": 69700
+    },
+    "hero2_ms": {
+      "count": 10,
+      "p25": 338045,
+      "p50": 394306,
+      "p75": 469115,
+      "mean": 406669
+    },
+    "hero3_ms": {
+      "count": 3,
+      "p25": 620388,
+      "p50": 654304,
+      "p75": 659644,
+      "mean": 635253
+    },
+    "tier2_ms": {
+      "count": 10,
+      "p25": 179160,
+      "p50": 216237,
+      "p75": 276852,
+      "mean": 234160
+    },
+    "tier3_ms": {
+      "count": 10,
+      "p25": 358733,
+      "p50": 410318,
+      "p75": 511151,
+      "mean": 431405
+    },
+    "first_expo_ms": {
+      "count": 4,
+      "p25": 220682,
+      "p50": 275620,
+      "p75": 398076,
+      "mean": 343138
+    },
+    "workers_5m": {
+      "count": 10,
+      "p25": 8,
+      "p50": 9,
+      "p75": 10,
+      "mean": 9
+    },
+    "workers_total": {
+      "count": 10,
+      "p25": 8,
+      "p50": 12,
+      "p75": 20,
+      "mean": 14
+    },
+    "combat_units_5m": {
+      "count": 10,
+      "p25": 4,
+      "p50": 6,
+      "p75": 6,
+      "mean": 6
+    },
+    "combat_units_total": {
+      "count": 10,
+      "p25": 14,
+      "p50": 29,
+      "p75": 34,
+      "mean": 26
+    },
+    "cancels": {
+      "count": 10,
+      "p25": 0,
+      "p50": 0,
+      "p75": 0,
+      "mean": 0
+    },
+    "upgrades_total": {
+      "count": 10,
+      "p25": 5,
+      "p50": 7,
+      "p75": 9,
+      "mean": 7
+    }
+  }
+}

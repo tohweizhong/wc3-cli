@@ -12,15 +12,16 @@
 - [x] Offline unit tests (`go test ./...`) + bundled `agy` skill ([skills/wc3/SKILL.md](skills/wc3/SKILL.md))
 
 ## v0.2 — Deeper Match Analysis
-- [ ] **`wc3 compare`**: side-by-side build-order comparison between two players in the same replay (or against a saved baseline replay) using `text/tabwriter`
+- [x] **`wc3 compare`**: side-by-side build-order comparison between two players in the same replay, across two replays, or against a saved JSON benchmark baseline using `text/tabwriter`
+- [x] **`wc3 benchmark`**: parallel `.w3g` worker-pool parser (`goroutines` + `sync.WaitGroup`) to build shareable P25 / median / P75 timing baselines from reference replay folders or `history.jsonl`
 - [ ] **APM calculation**: per-player overall and early-game (0–5m) actions per minute from parsed `0x1E`/`0x1F` command blocks
 - [ ] **Chat log extraction (`--chat`)**: decode `0x20` chat blocks (all chat / allied chat) for match context
 - [ ] **Idle worker / production gap metrics**: automatically flag early town-hall idle gaps and Barracks downtime in `--json` milestones
 
 ## v0.3 — Multi-Replay Trends & Match History (Concurrency Practice)
-- [ ] **Autosaved replay discovery (`--recursive`)**: scan `Autosaved/Multiplayer/` subfolders (read-only) so permanently saved WC3 replays are indexed alongside `LastReplay.w3g`
-- [ ] **`wc3 stats --dir <path>`**: parse archived `.w3g` replays in parallel using Go goroutines + worker pools
-- [ ] **Local match history (`~/.local/share/wc3/`)**: keep WC3's `Replays` folder strictly read-only; start with a stdlib-only append-only `history.jsonl` log (e.g. written by `wc3 watch`), and graduate to a local SQLite database (`matches.db` via `database/sql`) only if ad-hoc SQL queries across hundreds of matches are needed
+- [x] **Autosaved replay discovery (`wc3 history sync`)**: recursively scan `Replays/` and `Autosaved/Multiplayer/` subfolders (read-only) with SHA-256 deduplication so permanently saved WC3 replays are indexed alongside `LastReplay.w3g`
+- [x] **Local match history (`~/.local/share/wc3/history.jsonl`)**: keep WC3's `Replays` folder strictly read-only; append-only JSONL log written automatically by `wc3 watch`, `wc3 history record`, and `wc3 history sync` (plus optional `--archive` copy to `~/.local/share/wc3/replays/`), designed to graduate cleanly to SQLite (`matches.db` via `database/sql`) if ad-hoc SQL queries across hundreds of matches are needed
+- [ ] **`wc3 stats`**: parse archived `.w3g` replays or `history.jsonl` in parallel using Go goroutines + worker pools
 - [ ] Aggregate average Hero 1 / Tier 2 / Tier 3 timings, most-played maps, and win/loss trends by hero opening and race
 - [ ] Optional CSV / Markdown summary export for tracking progress over time
 

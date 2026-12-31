@@ -9,5 +9,7 @@
 .DS_Store
 .vscode/
 
-# Warcraft III replays (ignore personal replays by default)
+# Warcraft III replays (ignore personal replays by default, allow reference replays under benchmarks/)
 *.w3g
+!benchmarks/replays/**/*.w3g
+!benchmarks/replays/*.w3g

@@ -14,7 +14,7 @@ Uses the strictly read-only `wc3` binary (`~/.local/bin/wc3`) to parse Reforged 
 ## Prerequisites
 
 - `wc3` must be on `PATH` (`~/.local/bin/wc3`).
-- Set `WC3_REPLAY_DIR` to the Warcraft III `Replays` folder, or pass `--dir "<path>"` explicitly on each command. Never hardcode user-specific replay paths in scripts.
+- Replay folders are auto-detected on macOS, Windows (including OneDrive), and Linux (Lutris/Wine/Proton). Only set `WC3_REPLAY_DIR` or pass `--dir "<path>"` when overriding a custom location. Never hardcode user-specific replay paths in scripts.
 
 ## Commands
 
@@ -22,7 +22,7 @@ Uses the strictly read-only `wc3` binary (`~/.local/bin/wc3`) to parse Reforged 
 ```sh
 wc3 latest --json
 ```
-Pass `--dir "<path>"` if `WC3_REPLAY_DIR` is not set.
+Pass `--dir "<path>"` only if auto-detection doesn't find a custom replay folder (or `WC3_REPLAY_DIR` is not set).
 
 ### 2. Extract a player's build order
 ```sh
@@ -37,7 +37,23 @@ wc3 build LastReplay.w3g --player "<name-or-battletag-prefix>" --until 5m --json
 ```sh
 wc3 watch --player "<name>" --until 5m
 ```
-Read-only 2-second polling (`--interval`, `--once`, `--json` supported).
+Read-only 2-second polling (`--interval`, `--once`, `--json`, `--archive`, `--no-history` supported). Automatically appends each finished game to `~/.local/share/wc3/history.jsonl`.
+
+### 4. Sync and query local match history (`~/.local/share/wc3/history.jsonl`)
+```sh
+wc3 history sync --json
+wc3 history --player "<name>" --limit 20 --json
+wc3 history record --json
+```
+`wc3 history sync` recursively scans `Replays/` and `Autosaved/Multiplayer/` read-only and deduplicates by SHA-256 hash.
+
+### 5. Compare against another player or a GM benchmark baseline
+```sh
+wc3 compare --a "<you>" --b "<other-player>" --json
+wc3 compare LastReplay.w3g <ref.w3g> --a "<you>" --b "<pro>" --json
+wc3 compare --a "<you>" --baseline benchmarks/4v4-orc-hh.json --json
+wc3 benchmark build benchmarks/replays/4v4-orc-hh --format 4v4 --race Orc --unit "Headhunter,Berserker" --out benchmarks/4v4-orc-hh.json
+```
 
 ## Evaluating a Build Order
 

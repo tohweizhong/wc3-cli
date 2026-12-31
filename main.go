@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -88,11 +89,17 @@ func runWithContext(ctx context.Context, args []string, stdout, stderr io.Writer
 		return runLatest(args[1:], stdout, stderr)
 	case "build":
 		return runBuild(args[1:], stdout, stderr)
+	case "compare":
+		return runCompare(args[1:], stdout, stderr)
+	case "benchmark":
+		return runBenchmark(args[1:], stdout, stderr)
 	case "watch":
 		return runWatch(ctx, args[1:], stdout, stderr)
+	case "history":
+		return runHistory(args[1:], stdout, stderr)
 	default:
 		printRootUsage(stderr)
-		return fmt.Errorf("unknown command %q (expected: latest, build, watch)", args[0])
+		return fmt.Errorf("unknown command %q (expected: latest, build, compare, benchmark, watch, history)", args[0])
 	}
 }
 
@@ -107,12 +114,16 @@ Usage:
   wc3 <command> [flags]
 
 Commands:
-  latest   Show summary and players for the newest .w3g replay
-  build    Show a player's build order up to a time cutoff
-  watch    Poll a replay folder and inspect new replays as games finish
+  latest     Show summary and players for the newest .w3g replay
+  build      Show a player's build order up to a time cutoff
+  compare    Compare two players (same or different replays) or vs. a benchmark baseline
+  benchmark  Build and inspect P25/median/P75 timing baselines from replay folders or history
+  watch      Poll a replay folder, inspect finished games, and append to history.jsonl
+  history    Manage local append-only match history (list, record, sync, path)
 
 Environment:
-  WC3_REPLAY_DIR   Default replay folder when --dir is not specified
+  WC3_REPLAY_DIR   Override auto-detected replay folder when --dir is not specified
+  WC3_DATA_DIR     Override local history directory (default: ~/.local/share/wc3)
 
 Run "wc3 <command> --help" for command flags.`)
 }
@@ -121,7 +132,7 @@ func runLatest(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("wc3 latest", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
-	dir := fs.String("dir", os.Getenv("WC3_REPLAY_DIR"), "directory to search for .w3g files")
+	dir := fs.String("dir", os.Getenv("WC3_REPLAY_DIR"), "directory to search for .w3g files (default: WC3_REPLAY_DIR or auto-detected)")
 	jsonOut := fs.Bool("json", false, "output as JSON")
 
 	reordered := reorderFlags(args, map[string]bool{"dir": true})
@@ -132,16 +143,17 @@ func runLatest(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	if *dir == "" {
-		return fmt.Errorf("replay directory required: pass --dir or set WC3_REPLAY_DIR")
-	}
-
-	newest, err := findNewestReplay(*dir)
+	resolvedDir, err := resolveReplayDir(*dir)
 	if err != nil {
 		return err
 	}
 
-	replayPath := filepath.Join(*dir, newest.Name())
+	newest, err := findNewestReplay(resolvedDir)
+	if err != nil {
+		return err
+	}
+
+	replayPath := filepath.Join(resolvedDir, newest.Name())
 	return emitLatest(replayPath, newest, *jsonOut, stdout)
 }
 
@@ -193,7 +205,7 @@ func runBuild(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("wc3 build", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
-	dir := fs.String("dir", os.Getenv("WC3_REPLAY_DIR"), "replay directory (used when no path is given or to resolve a bare filename)")
+	dir := fs.String("dir", os.Getenv("WC3_REPLAY_DIR"), "replay directory (default: WC3_REPLAY_DIR or auto-detected)")
 	playerQuery := fs.String("player", "", "player name or BattleTag prefix to filter by")
 	until := fs.Duration("until", 5*time.Minute, "time cutoff (e.g. 5m, 8m30s; 0 for full game)")
 	raw := fs.Bool("raw", false, "include raw un-deduplicated hero/upgrade clicks")
@@ -295,7 +307,10 @@ func runWatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	fs := flag.NewFlagSet("wc3 watch", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
-	dir := fs.String("dir", os.Getenv("WC3_REPLAY_DIR"), "directory to watch for new .w3g files")
+	dir := fs.String("dir", os.Getenv("WC3_REPLAY_DIR"), "directory to watch for new .w3g files (default: WC3_REPLAY_DIR or auto-detected)")
+	dataDirFlag := fs.String("data-dir", "", "data directory for history.jsonl (default: WC3_DATA_DIR or ~/.local/share/wc3)")
+	noHistory := fs.Bool("no-history", false, "do not append finished games to history.jsonl")
+	archive := fs.Bool("archive", false, "copy each finished .w3g replay into <data-dir>/replays/")
 	playerQuery := fs.String("player", "", "if set, emit build order for this player; otherwise emit match summary")
 	until := fs.Duration("until", 5*time.Minute, "time cutoff when --player is set (0 for full game)")
 	interval := fs.Duration("interval", 2*time.Second, "polling interval")
@@ -305,6 +320,7 @@ func runWatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 
 	reordered := reorderFlags(args, map[string]bool{
 		"dir":      true,
+		"data-dir": true,
 		"player":   true,
 		"until":    true,
 		"interval": true,
@@ -316,11 +332,27 @@ func runWatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		return err
 	}
 
-	if *dir == "" {
-		return fmt.Errorf("replay directory required: pass --dir or set WC3_REPLAY_DIR")
+	resolvedDir, err := resolveReplayDir(*dir)
+	if err != nil {
+		return err
 	}
 	if *interval <= 0 {
 		return fmt.Errorf("--interval must be positive")
+	}
+
+	var dataDir string
+	var knownIDs map[string]bool
+	if !*noHistory {
+		dataDir, err = resolveDataDir(*dataDirFlag)
+		if err != nil {
+			fmt.Fprintf(stderr, "watch: history disabled: %v\n", err)
+		} else {
+			knownIDs, err = loadHistoryIDs(historyFilePath(dataDir))
+			if err != nil {
+				fmt.Fprintf(stderr, "watch: warning loading history: %v\n", err)
+				knownIDs = map[string]bool{}
+			}
+		}
 	}
 
 	type fileSig struct {
@@ -333,11 +365,15 @@ func runWatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 
 	var lastEmitted fileSig
-	if info, err := findNewestReplay(*dir); err == nil {
+	if info, err := findNewestReplay(resolvedDir); err == nil {
 		lastEmitted = sigOf(info)
 	}
 
-	fmt.Fprintf(stderr, "watching %s every %s (Ctrl-C to stop)...\n", *dir, *interval)
+	if dataDir != "" {
+		fmt.Fprintf(stderr, "watching %s every %s (logging to %s; Ctrl-C to stop)...\n", resolvedDir, *interval, historyFilePath(dataDir))
+	} else {
+		fmt.Fprintf(stderr, "watching %s every %s (Ctrl-C to stop)...\n", resolvedDir, *interval)
+	}
 
 	ticker := time.NewTicker(*interval)
 	defer ticker.Stop()
@@ -350,7 +386,7 @@ func runWatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
-			info, err := findNewestReplay(*dir)
+			info, err := findNewestReplay(resolvedDir)
 			if err != nil {
 				continue
 			}
@@ -366,7 +402,7 @@ func runWatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 				continue
 			}
 
-			replayPath := filepath.Join(*dir, info.Name())
+			replayPath := filepath.Join(resolvedDir, info.Name())
 			var emitErr error
 			if *playerQuery != "" {
 				emitErr = emitBuild(replayPath, *playerQuery, *until, *raw, *jsonOut, stdout)
@@ -376,6 +412,14 @@ func runWatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 			if emitErr != nil {
 				fmt.Fprintf(stderr, "watch: skipping %s: %v\n", info.Name(), emitErr)
 				continue
+			}
+
+			if dataDir != "" {
+				if _, added, hErr := recordReplayToHistory(replayPath, dataDir, *archive, knownIDs); hErr != nil {
+					fmt.Fprintf(stderr, "watch: warning recording history for %s: %v\n", info.Name(), hErr)
+				} else if added {
+					fmt.Fprintf(stderr, "watch: recorded %s -> %s\n", info.Name(), historyFilePath(dataDir))
+				}
 			}
 
 			lastEmitted = cur
@@ -415,26 +459,142 @@ func findNewestReplay(dir string) (os.FileInfo, error) {
 	return newest, nil
 }
 
+func resolveReplayDir(explicitDir string) (string, error) {
+	if explicitDir != "" {
+		return expandHome(explicitDir), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("could not auto-detect Warcraft III replay directory (pass --dir or set WC3_REPLAY_DIR): %w", err)
+	}
+	return discoverReplayDir(runtime.GOOS, home, os.Getenv("OneDrive"))
+}
+
+func expandHome(path string) string {
+	if path != "~" && !strings.HasPrefix(path, "~/") && !strings.HasPrefix(path, `~\`) {
+		return path
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return path
+	}
+	if path == "~" {
+		return home
+	}
+	return filepath.Join(home, path[2:])
+}
+
+func candidateReplayPatterns(goos, home, oneDrive string) []string {
+	switch goos {
+	case "darwin":
+		return []string{
+			filepath.Join(home, "Library", "Application Support", "Warcraft III", "BattleNet", "*", "Replays"),
+			filepath.Join(home, "Library", "Application Support", "Blizzard", "Warcraft III", "BattleNet", "*", "Replays"),
+			filepath.Join(home, "Library", "Application Support", "Warcraft III", "Replays"),
+			filepath.Join(home, "Library", "Application Support", "Blizzard", "Warcraft III", "Replays"),
+		}
+	case "windows":
+		patterns := []string{
+			filepath.Join(home, "Documents", "Warcraft III", "BattleNet", "*", "Replays"),
+			filepath.Join(home, "Documents", "Warcraft III", "Replays"),
+		}
+		if oneDrive != "" && oneDrive != home {
+			patterns = append(patterns,
+				filepath.Join(oneDrive, "Documents", "Warcraft III", "BattleNet", "*", "Replays"),
+				filepath.Join(oneDrive, "Documents", "Warcraft III", "Replays"),
+			)
+		}
+		return patterns
+	default:
+		// Linux / Wine / Lutris / Steam Proton standard locations.
+		return []string{
+			filepath.Join(home, "Documents", "Warcraft III", "BattleNet", "*", "Replays"),
+			filepath.Join(home, "Documents", "Warcraft III", "Replays"),
+			filepath.Join(home, "Games", "battlenet", "drive_c", "users", "*", "Documents", "Warcraft III", "BattleNet", "*", "Replays"),
+			filepath.Join(home, "Games", "battlenet", "drive_c", "users", "*", "Documents", "Warcraft III", "Replays"),
+			filepath.Join(home, "Games", "warcraft-iii", "drive_c", "users", "*", "Documents", "Warcraft III", "BattleNet", "*", "Replays"),
+			filepath.Join(home, "Games", "warcraft-iii", "drive_c", "users", "*", "Documents", "Warcraft III", "Replays"),
+			filepath.Join(home, ".wine", "drive_c", "users", "*", "Documents", "Warcraft III", "BattleNet", "*", "Replays"),
+			filepath.Join(home, ".wine", "drive_c", "users", "*", "Documents", "Warcraft III", "Replays"),
+			filepath.Join(home, ".local", "share", "Steam", "steamapps", "compatdata", "*", "pfx", "drive_c", "users", "*", "Documents", "Warcraft III", "BattleNet", "*", "Replays"),
+			filepath.Join(home, ".local", "share", "Steam", "steamapps", "compatdata", "*", "pfx", "drive_c", "users", "*", "Documents", "Warcraft III", "Replays"),
+		}
+	}
+}
+
+// discoverReplayDir locates the best matching Warcraft III replay folder for the given OS.
+// When multiple Battle.net account folders exist, it prefers the one containing the newest .w3g file.
+func discoverReplayDir(goos, home, oneDrive string) (string, error) {
+	seen := make(map[string]bool)
+	var firstDir string
+	var bestDir string
+	var bestMod time.Time
+
+	for _, pattern := range candidateReplayPatterns(goos, home, oneDrive) {
+		matches, err := filepath.Glob(pattern)
+		if err != nil {
+			continue
+		}
+		for _, match := range matches {
+			if seen[match] {
+				continue
+			}
+			seen[match] = true
+
+			info, err := os.Stat(match)
+			if err != nil || !info.IsDir() {
+				continue
+			}
+			if firstDir == "" {
+				firstDir = match
+			}
+			if newest, err := findNewestReplay(match); err == nil {
+				if bestDir == "" || newest.ModTime().After(bestMod) {
+					bestDir = match
+					bestMod = newest.ModTime()
+				}
+			}
+		}
+	}
+
+	if bestDir != "" {
+		return bestDir, nil
+	}
+	if firstDir != "" {
+		return firstDir, nil
+	}
+	return "", fmt.Errorf("could not auto-detect Warcraft III replay directory: pass --dir or set WC3_REPLAY_DIR")
+}
+
 func resolveReplayPath(posArgs []string, dir string) (string, error) {
 	if len(posArgs) == 0 {
-		if dir == "" {
-			return "", fmt.Errorf("replay file or directory required: pass <file.w3g>, --dir, or set WC3_REPLAY_DIR")
+		resolvedDir, err := resolveReplayDir(dir)
+		if err != nil {
+			return "", fmt.Errorf("replay file or directory required: %w", err)
 		}
-		newest, err := findNewestReplay(dir)
+		newest, err := findNewestReplay(resolvedDir)
 		if err != nil {
 			return "", err
 		}
-		return filepath.Join(dir, newest.Name()), nil
+		return filepath.Join(resolvedDir, newest.Name()), nil
 	}
 
-	candidate := posArgs[0]
+	candidate := expandHome(posArgs[0])
 	if _, err := os.Stat(candidate); err == nil {
 		return candidate, nil
 	}
-	if dir != "" && !filepath.IsAbs(candidate) {
-		joined := filepath.Join(dir, candidate)
-		if _, err := os.Stat(joined); err == nil {
-			return joined, nil
+	if !filepath.IsAbs(candidate) {
+		resolvedDir := expandHome(dir)
+		if resolvedDir == "" {
+			if autoDir, err := resolveReplayDir(""); err == nil {
+				resolvedDir = autoDir
+			}
+		}
+		if resolvedDir != "" {
+			joined := filepath.Join(resolvedDir, candidate)
+			if _, err := os.Stat(joined); err == nil {
+				return joined, nil
+			}
 		}
 	}
 	return "", fmt.Errorf("replay file not found: %s", candidate)
