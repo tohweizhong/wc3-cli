@@ -80,6 +80,7 @@ type historySyncOutput struct {
 	HistoryPath string   `json:"history_path"`
 	Scanned     int      `json:"scanned"`
 	Added       int      `json:"added"`
+	Updated     int      `json:"updated,omitempty"`
 	Skipped     int      `json:"skipped"`
 	Errors      []string `json:"errors,omitempty"`
 }
@@ -385,6 +386,41 @@ func loadHistoryIDs(path string) (map[string]bool, error) {
 	return ids, nil
 }
 
+func writeHistoryAtomic(dataDir string, matches []HistoryMatch) error {
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		return fmt.Errorf("creating data directory: %w", err)
+	}
+	dstPath := historyFilePath(dataDir)
+	tmpPath := dstPath + ".tmp"
+	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return fmt.Errorf("creating temp history file: %w", err)
+	}
+	for _, m := range matches {
+		line, err := json.Marshal(m)
+		if err != nil {
+			f.Close()
+			os.Remove(tmpPath)
+			return fmt.Errorf("encoding history match: %w", err)
+		}
+		line = append(line, '\n')
+		if _, err := f.Write(line); err != nil {
+			f.Close()
+			os.Remove(tmpPath)
+			return fmt.Errorf("writing temp history file: %w", err)
+		}
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmpPath)
+		return fmt.Errorf("closing temp history file: %w", err)
+	}
+	if err := os.Rename(tmpPath, dstPath); err != nil {
+		os.Remove(tmpPath)
+		return fmt.Errorf("replacing history file: %w", err)
+	}
+	return nil
+}
+
 func appendHistoryMatch(dataDir string, match HistoryMatch) error {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return fmt.Errorf("creating data directory: %w", err)
@@ -560,6 +596,7 @@ func runHistorySync(args []string, stdout, stderr io.Writer) error {
 	dir := flags.String("dir", os.Getenv("WC3_REPLAY_DIR"), "replay directory to scan recursively (default: WC3_REPLAY_DIR or auto-detected)")
 	dataDirFlag := flags.String("data-dir", "", "data directory (default: WC3_DATA_DIR or ~/.local/share/wc3)")
 	archive := flags.Bool("archive", false, "copy newly recorded .w3g replays into <data-dir>/replays/")
+	refresh := flags.Bool("refresh", false, "re-parse already recorded .w3g files and update their entries in history.jsonl")
 	jsonOut := flags.Bool("json", false, "output as JSON")
 
 	reordered := reorderFlags(args, map[string]bool{
@@ -582,10 +619,6 @@ func runHistorySync(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	hPath := historyFilePath(dataDir)
-	knownIDs, err := loadHistoryIDs(hPath)
-	if err != nil {
-		return err
-	}
 
 	type replayEntry struct {
 		path    string
@@ -633,16 +666,100 @@ func runHistorySync(args []string, stdout, stderr io.Writer) error {
 		HistoryPath: hPath,
 		Scanned:     len(entries),
 	}
-	for _, entry := range entries {
-		_, added, err := recordReplayToHistory(entry.path, dataDir, *archive, knownIDs)
+
+	if *refresh {
+		existing, err := loadHistory(hPath)
 		if err != nil {
-			out.Errors = append(out.Errors, fmt.Sprintf("%s: %v", filepath.Base(entry.path), err))
-			continue
+			return err
 		}
-		if added {
-			out.Added++
-		} else {
-			out.Skipped++
+		indexByID := make(map[string]int, len(existing))
+		for i, m := range existing {
+			if m.ID != "" {
+				indexByID[m.ID] = i
+			}
+		}
+		seenInPass := make(map[string]bool, len(entries))
+		dirty := false
+
+		for _, entry := range entries {
+			id, err := hashFileSHA256(entry.path)
+			if err != nil {
+				out.Errors = append(out.Errors, fmt.Sprintf("%s: %v", filepath.Base(entry.path), err))
+				continue
+			}
+			if seenInPass[id] {
+				out.Skipped++
+				continue
+			}
+			seenInPass[id] = true
+
+			info, err := os.Stat(entry.path)
+			if err != nil {
+				out.Errors = append(out.Errors, fmt.Sprintf("%s: %v", filepath.Base(entry.path), err))
+				continue
+			}
+			rep, err := parseReplay(entry.path)
+			if err != nil {
+				out.Errors = append(out.Errors, fmt.Sprintf("%s: %v", filepath.Base(entry.path), err))
+				continue
+			}
+			match, err := buildHistoryMatch(entry.path, info, rep, time.Now())
+			if err != nil {
+				out.Errors = append(out.Errors, fmt.Sprintf("%s: %v", filepath.Base(entry.path), err))
+				continue
+			}
+
+			if idx, exists := indexByID[id]; exists {
+				if existing[idx].ArchivedFile != "" {
+					match.ArchivedFile = existing[idx].ArchivedFile
+				} else if *archive {
+					archived, aErr := archiveReplayFile(entry.path, dataDir, match.ID, info.ModTime())
+					if aErr != nil {
+						out.Errors = append(out.Errors, fmt.Sprintf("%s: %v", filepath.Base(entry.path), aErr))
+						continue
+					}
+					match.ArchivedFile = archived
+				}
+				existing[idx] = match
+				out.Updated++
+				dirty = true
+			} else {
+				if *archive {
+					archived, aErr := archiveReplayFile(entry.path, dataDir, match.ID, info.ModTime())
+					if aErr != nil {
+						out.Errors = append(out.Errors, fmt.Sprintf("%s: %v", filepath.Base(entry.path), aErr))
+						continue
+					}
+					match.ArchivedFile = archived
+				}
+				indexByID[id] = len(existing)
+				existing = append(existing, match)
+				out.Added++
+				dirty = true
+			}
+		}
+
+		if dirty {
+			if err := writeHistoryAtomic(dataDir, existing); err != nil {
+				return err
+			}
+		}
+	} else {
+		knownIDs, err := loadHistoryIDs(hPath)
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			_, added, err := recordReplayToHistory(entry.path, dataDir, *archive, knownIDs)
+			if err != nil {
+				out.Errors = append(out.Errors, fmt.Sprintf("%s: %v", filepath.Base(entry.path), err))
+				continue
+			}
+			if added {
+				out.Added++
+			} else {
+				out.Skipped++
+			}
 		}
 	}
 
@@ -650,7 +767,11 @@ func runHistorySync(args []string, stdout, stderr io.Writer) error {
 		return writeJSON(stdout, out)
 	}
 
-	fmt.Fprintf(stdout, "synced %s: scanned %d, added %d, skipped %d", resolvedDir, out.Scanned, out.Added, out.Skipped)
+	if *refresh {
+		fmt.Fprintf(stdout, "synced %s: scanned %d, added %d, updated %d, skipped %d", resolvedDir, out.Scanned, out.Added, out.Updated, out.Skipped)
+	} else {
+		fmt.Fprintf(stdout, "synced %s: scanned %d, added %d, skipped %d", resolvedDir, out.Scanned, out.Added, out.Skipped)
+	}
 	if len(out.Errors) > 0 {
 		fmt.Fprintf(stdout, ", errors %d", len(out.Errors))
 	}

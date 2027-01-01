@@ -243,3 +243,80 @@ func TestHistoryPathAndHelp(t *testing.T) {
 		t.Fatalf("history --help failed: %v", err)
 	}
 }
+
+func TestHistorySyncRefreshBackfillsAndPreservesOrphans(t *testing.T) {
+	replayDir := t.TempDir()
+	dataDir := t.TempDir()
+
+	repPath := filepath.Join(replayDir, "Autosaved", "Multiplayer", "Game1.w3g")
+	modTime := time.Date(2026, 12, 31, 9, 37, 0, 0, time.UTC)
+	writeRichReplayFile(t, repPath, "Maps/(8)Monopoly_S2_v1.5.w3x", 600000, modTime)
+
+	// Pre-seed history.jsonl with:
+	// 1. An older entry for Game1 with stale APM=0 and missing upgrades (simulating pre-APM schema)
+	// 2. An orphaned older match whose .w3g file is no longer on disk (must be preserved!)
+	id, err := hashFileSHA256(repPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := HistoryMatch{
+		SchemaVersion: 1,
+		ID:            id,
+		PlayedAt:      modTime.Format(time.RFC3339),
+		SourceFile:    "LastReplay.w3g",
+		ArchivedFile:  "/keep/this/archive.w3g",
+		Map:           "(8)Monopoly_S2_v1.5.w3x",
+		Format:        "2v2",
+		DurationMS:    600000,
+		Players:       []HistoryPlayer{{Name: "OrcPlayer#1234", Race: "Orc", Outcome: "unknown", APM: 0}},
+	}
+	orphan := HistoryMatch{
+		SchemaVersion: 1,
+		ID:            "orphan-id-no-file-on-disk",
+		PlayedAt:      modTime.Add(-24 * time.Hour).Format(time.RFC3339),
+		SourceFile:    "DeletedReplay.w3g",
+		Map:           "(8)OldMap.w3x",
+		Format:        "4v4",
+		DurationMS:    500000,
+		Players:       []HistoryPlayer{{Name: "OrcPlayer#1234", Race: "Orc", Outcome: "won"}},
+	}
+	if err := appendHistoryMatch(dataDir, orphan); err != nil {
+		t.Fatal(err)
+	}
+	if err := appendHistoryMatch(dataDir, stale); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	args := []string{"history", "sync", "--refresh", "--dir", replayDir, "--data-dir", dataDir, "--json"}
+	if err := run(args, &stdout, &stderr); err != nil {
+		t.Fatalf("history sync --refresh failed: %v (stderr: %s)", err, stderr.String())
+	}
+
+	var out historySyncOutput
+	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
+		t.Fatalf("invalid refresh JSON: %v\n%s", err, stdout.String())
+	}
+	if out.Scanned != 1 || out.Added != 0 || out.Updated != 1 || out.Skipped != 0 {
+		t.Errorf("unexpected refresh counts: %+v", out)
+	}
+
+	matches, err := loadHistory(historyFilePath(dataDir))
+	if err != nil {
+		t.Fatalf("loadHistory: %v", err)
+	}
+	if len(matches) != 2 {
+		t.Fatalf("len(matches) = %d, want 2 (orphan must be preserved)", len(matches))
+	}
+	if matches[0].ID != "orphan-id-no-file-on-disk" {
+		t.Errorf("orphan match was not preserved: %+v", matches[0])
+	}
+	refreshed := matches[1]
+	if refreshed.ArchivedFile != "/keep/this/archive.w3g" {
+		t.Errorf("ArchivedFile = %q, want preserved /keep/this/archive.w3g", refreshed.ArchivedFile)
+	}
+	orc, ok := matchHistoryPlayer(refreshed.Players, "orcplayer")
+	if !ok || orc.APM == 0 || orc.AltarMS != 22000 {
+		t.Errorf("expected refreshed player metrics (APM>0, AltarMS=22000), got: %+v", orc)
+	}
+}

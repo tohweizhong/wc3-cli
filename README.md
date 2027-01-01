@@ -123,6 +123,7 @@ wc3 watch --player YourName --archive          # also copy each .w3g to ~/.local
 
 # Local match history (~/.local/share/wc3/history.jsonl)
 wc3 history sync                               # recursively import Replays/ + Autosaved/ (deduplicated)
+wc3 history sync --refresh                     # re-parse replays on disk to backfill new fields (e.g. APM)
 wc3 history --player YourName --limit 20       # list recorded matches with hero/tech/worker timings
 wc3 history record                             # record just the newest replay
 wc3 history path                               # print history.jsonl location
